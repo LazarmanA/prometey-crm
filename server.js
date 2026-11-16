@@ -163,6 +163,7 @@ async function api(req,res,url){
  if(invite&&req.method==='POST'){const r=store.transaction(d=>{const nu=Onboarding.accept(d,invite[1],body,{canAddUser:n=>License.canAddUser(n)});return {changed:true,body:{nu,code:Recovery.issueCode(nu)}}}).body;return startSession(req,res,r.nu,store.read(),undefined,{recoveryCode:r.code})}
  // восстановление пароля (без входа)
  if(url.pathname==='/api/password/recover'&&req.method==='POST'){const email=String(body.email||'');loginAllowed(req,email);let r;try{r=store.transaction(d=>({changed:true,body:Recovery.recover(d,body)})).body}catch(e){if(e.code==='recovery_invalid')loginFailed(req,email);throw e}loginSucceeded(req,email);return startSession(req,res,r.user,store.read(),undefined,{recoveryCode:r.recoveryCode})}
+ if(url.pathname==='/api/password/recover/check'&&req.method==='POST'){const email=String(body.email||'');loginAllowed(req,email);try{Recovery.check(store.read(),body)}catch(e){if(e.code==='recovery_invalid')loginFailed(req,email);throw e}return json(res,200,{ok:true})}
  if(url.pathname==='/api/password/request'&&req.method==='POST'){const email=String(body.email||'');loginAllowed(req,email);loginFailed(req,'request:'+email);return json(res,200,store.transaction(d=>({changed:true,body:Recovery.request(d,body,{ip:clientIp(req)})})).body)}
  const resetRoute=url.pathname.match(/^\/api\/password\/reset\/([A-Za-z0-9_-]{16,64})$/);
  if(resetRoute&&req.method==='GET')return json(res,200,Recovery.resetInfo(store.read(),resetRoute[1]));

@@ -132,3 +132,7 @@ a.btn{text-decoration:none}
 .imp-list{margin:6px 0;padding-left:18px;max-height:220px;overflow:auto;font-size:13px}.imp-list.bad{color:#b42318}.bad-text{color:#b42318}
 .imp-links{display:grid;gap:10px;max-height:320px;overflow:auto}
 .le-find{margin-top:6px}
+
+.fg-choices{display:grid;gap:10px;margin:16px 0 6px}.fg-choice{display:grid;gap:4px;text-align:left;padding:14px 16px;border:1px solid #d0d5dd;border-radius:12px;background:#fff;cursor:pointer;font:inherit;color:inherit}.fg-choice:hover{border-color:#3e8a7e;background:#f6fbfa}.fg-choice.main{border:2px solid #3e8a7e}.fg-choice span{color:#667085;font-size:13px;line-height:1.4}.fg-choice b{font-size:15px}
+.fg-steps{margin:14px 0;padding-left:20px;line-height:1.6}.fg-back{margin-top:14px}
+.pwreq-banner{display:grid;gap:8px}.pwreq-row{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}

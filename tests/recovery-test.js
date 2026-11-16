@@ -19,6 +19,8 @@ const consent=async t=>{const r=await req('/api/privacy',{token:t});await req('/
  r=await req('/api/admin/invites',{method:'POST',token:boss,body:{role:'manager'}});
  r=await req('/api/invite/'+r.body.token,{method:'POST',body:{name:'Ольга',email:'olga@kran.ru',password:'Olga-Kran-2026!'}});const olgaCode=r.body.recoveryCode,olgaId=r.body.user.id;ok(olgaCode&&olgaCode!==code1,'invited employee gets own recovery code');
  // восстановление кодом
+ ok((await req('/api/password/recover/check',{method:'POST',body:{email:'boss@kran.ru',code:'AAAA-BBBB-CCCC-DDDD'}})).status===400,'check: wrong code refused');
+ ok((await req('/api/password/recover/check',{method:'POST',body:{email:'boss@kran.ru',code:code1}})).body.ok===true,'check: right code accepted, password untouched');
  ok((await req('/api/password/recover',{method:'POST',body:{email:'boss@kran.ru',code:'AAAA-BBBB-CCCC-DDDD',password:'New-Boss-2026!x'}})).status===400,'wrong code refused');
  ok((await req('/api/password/recover',{method:'POST',body:{email:'nobody@kran.ru',code:code1,password:'New-Boss-2026!x'}})).body.error===(await req('/api/password/recover',{method:'POST',body:{email:'boss@kran.ru',code:'AAAA-BBBB-CCCC-DDDD',password:'New-Boss-2026!x'}})).body.error,'same answer for unknown e-mail (no hints)');
  ok((await req('/api/password/recover',{method:'POST',body:{email:'boss@kran.ru',code:code1,password:'short'}})).status===400,'weak new password refused, code still valid');

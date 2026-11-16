@@ -93,24 +93,56 @@ function showRecoveryCode(code,then){
    {text:'Сохранить файлом',cls:'btn-light',close:false,onClick:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([`ПРОМЕТЕЙ CRM — код восстановления\r\n${me?.email||''}\r\n\r\n${code}\r\n\r\nВход без пароля: страница входа → «Забыли пароль?» → «У меня есть код».\r\n`],{type:'text/plain'}));a.download='prometey-kod-vosstanovleniya.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}},
    {text:'Я сохранил код',cls:'btn-primary',onClick:done}]);
 }
-function renderForgot(mode='code'){
- onboardShell('Забыли пароль?',mode==='code'?'Введите e-mail, код восстановления (выдаётся при регистрации) и новый пароль.':'Нет кода? Руководитель пришлёт вам ссылку для нового пароля.',
- `<div class="segmented forgot-tabs"><button type="button" data-fg="code" class="${mode==='code'?'active':''}">У меня есть код</button><button type="button" data-fg="ask" class="${mode==='ask'?'active':''}">Попросить руководителя</button></div>
- ${mode==='code'?`<form id="fg-form"><label for="ob-email">E-mail</label><input class="field" id="ob-email" type="email" required autocomplete="username">
-  <label for="fg-code">Код восстановления</label><input class="field" id="fg-code" required autocomplete="off" placeholder="XXXX-XXXX-XXXX-XXXX" style="text-transform:uppercase;font-family:Consolas,monospace">
-  <label for="ob-pass">Новый пароль</label><div class="pass-wrap"><input class="field" type="password" id="ob-pass" required autocomplete="new-password"><button type="button" class="pass-eye" id="ob-eye" aria-label="Показать пароль">👁</button></div><ul class="pw-checks" id="ob-checks"></ul>
-  <button class="btn btn-primary w100 login-submit" id="fg-go">Задать пароль и войти</button></form>`
- :`<form id="fg-form"><label for="ob-email">Ваш e-mail (логин)</label><input class="field" id="ob-email" type="email" required autocomplete="username">
-  <button class="btn btn-primary w100 login-submit" id="fg-go">Отправить запрос руководителю</button></form><p class="muted small">Руководитель увидит запрос в «Администрирование → Сотрудники» и пришлёт ссылку. Можно и просто написать ему.</p>`}
- <p class="small"><a href="#" id="fg-back">← Вернуться ко входу</a></p>`);
- document.querySelectorAll('[data-fg]').forEach(b=>b.onclick=()=>renderForgot(b.dataset.fg));
+// «Забыли пароль?» — пошагово: e-mail → способ → (код → новый пароль) или запрос руководителю.
+// На каждом шаге один вопрос; поле «новый пароль» появляется только после проверки кода.
+const fg={email:'',code:''};
+function fgShell(title,lead,body,back){
+ onboardShell(title,lead,`${body}<p class="small fg-back">${back?`<a href="#" id="fg-prev">← Назад</a> · `:''}<a href="#" id="fg-back">Вернуться ко входу</a></p>`);
  document.getElementById('fg-back').onclick=e=>{e.preventDefault();renderLogin()};
- if(mode==='code')wirePerson();
- document.getElementById('fg-form').onsubmit=async e=>{e.preventDefault();const b=document.getElementById('fg-go');b.disabled=true;
-  try{
-   if(mode==='code'){const r=await api('/api/password/recover',{method:'POST',body:JSON.stringify({email:val('ob-email').trim(),code:val('fg-code'),password:document.getElementById('ob-pass').value})});await afterRegister(r)}
-   else{const r=await api('/api/password/request',{method:'POST',body:JSON.stringify({email:val('ob-email').trim()})});onboardShell('Запрос отправлен',esc(r.message),`<button class="btn btn-primary w100 login-submit" id="fg-ok">Ко входу</button>`);document.getElementById('fg-ok').onclick=()=>renderLogin()}
-  }catch(err){toast(err.message,true)}finally{b.disabled=false}};
+ if(back)document.getElementById('fg-prev').onclick=e=>{e.preventDefault();back()};
+}
+function fgSubmit(handler){const f=document.getElementById('fg-form');f.onsubmit=async e=>{e.preventDefault();const b=document.getElementById('fg-go');b.disabled=true;try{await handler()}catch(err){toast(err.message,true)}finally{b.disabled=false}};f.querySelector('input')?.focus()}
+function renderForgot(step='email'){
+ if(step==='email'){
+  fg.email=(document.getElementById('login-email')?.value||'').trim()||fg.email;
+  fgShell('Забыли пароль?','Ничего страшного — восстановим. Укажите e-mail, с которым вы входите в CRM.',
+   `<form id="fg-form"><label for="ob-email">Ваш e-mail</label><input class="field" id="ob-email" type="email" required autocomplete="username" value="${esc(fg.email)}">
+   <button class="btn btn-primary w100 login-submit" id="fg-go">Дальше</button></form>`);
+  return fgSubmit(async()=>{fg.email=val('ob-email').trim();renderForgot('how')});
+ }
+ if(step==='how'){
+  fgShell('Как восстановить доступ?',`Для ${esc(fg.email)}. Выберите один вариант.`,
+   `<div class="fg-choices">
+    <button type="button" class="fg-choice main" id="fg-ask"><b>Попросить руководителя</b><span>Он пришлёт ссылку в мессенджер — по ней вы придумаете новый пароль. Ничего помнить не нужно.</span></button>
+    <button type="button" class="fg-choice" id="fg-has-code"><b>У меня есть код восстановления</b><span>16 знаков вида ABCD-EFGH-JKLM-NPQR. Его показывали один раз при регистрации — возможно, он сохранён в файле «prometey-kod-vosstanovleniya.txt».</span></button>
+   </div>`,()=>renderForgot('email'));
+  document.getElementById('fg-has-code').onclick=()=>renderForgot('code');
+  document.getElementById('fg-ask').onclick=async e=>{const b=e.currentTarget;b.disabled=true;try{await api('/api/password/request',{method:'POST',body:JSON.stringify({email:fg.email})});renderForgot('sent')}catch(err){toast(err.message,true)}finally{b.disabled=false}};
+  return;
+ }
+ if(step==='sent'){
+  fgShell('Запрос отправлен','',
+   `<ol class="fg-steps"><li>Руководитель увидит запрос, как только зайдёт в CRM.</li><li>Чтобы было быстрее — позвоните или напишите ему.</li><li>Он пришлёт вам ссылку. Откройте её и придумайте новый пароль.</li></ol>
+   <button class="btn btn-primary w100 login-submit" id="fg-ok">Понятно</button>
+   <p class="muted small">Вы сами руководитель? Попросите другого администратора CRM или того, кто настраивал сервер.</p>`);
+  document.getElementById('fg-ok').onclick=()=>renderLogin();return;
+ }
+ if(step==='code'){
+  fgShell('Введите код восстановления',`Для ${esc(fg.email)}. Регистр и дефисы не важны.`,
+   `<form id="fg-form"><label for="fg-code">Код восстановления</label><input class="field" id="fg-code" required autocomplete="off" placeholder="ABCD-EFGH-JKLM-NPQR" style="text-transform:uppercase;font-family:Consolas,monospace" value="${esc(fg.code)}">
+   <button class="btn btn-primary w100 login-submit" id="fg-go">Проверить код</button></form>
+   <p class="muted small">Не можете найти код? <a href="#" id="fg-to-ask">Попросите руководителя</a>.</p>`,()=>renderForgot('how'));
+  document.getElementById('fg-to-ask').onclick=e=>{e.preventDefault();renderForgot('how')};
+  return fgSubmit(async()=>{const code=val('fg-code');await api('/api/password/recover/check',{method:'POST',body:JSON.stringify({email:fg.email,code})});fg.code=code;renderForgot('password')});
+ }
+ if(step==='password'){
+  fgShell('Код верный ✓','Теперь придумайте новый пароль — им вы будете входить дальше.',
+   `<form id="fg-form"><input type="hidden" id="ob-email" value="${esc(fg.email)}">
+   <label for="ob-pass">Новый пароль</label><div class="pass-wrap"><input class="field" type="password" id="ob-pass" required autocomplete="new-password"><button type="button" class="pass-eye" id="ob-eye" aria-label="Показать пароль">👁</button></div><ul class="pw-checks" id="ob-checks"></ul>
+   <button class="btn btn-primary w100 login-submit" id="fg-go">Сохранить пароль и войти</button></form>`,()=>renderForgot('code'));
+  wirePerson();
+  return fgSubmit(async()=>{const r=await api('/api/password/recover',{method:'POST',body:JSON.stringify({email:fg.email,code:fg.code,password:document.getElementById('ob-pass').value})});fg.code='';await afterRegister(r)});
+ }
 }
 // Открыта ссылка «новый пароль» от руководителя
 async function renderReset(resetToken){
@@ -127,6 +159,16 @@ async function resetLinkFor(userId){
  const r=await api(`/api/admin/users/${encodeURIComponent(userId)}/reset-link`,{method:'POST',body:'{}'});const link=r.url||(location.origin+'/'+r.link);
  sheet('Ссылка для нового пароля',`<p>Отправьте ссылку сотруднику <b>${esc(r.name)}</b> в мессенджер. По ней он сам задаст новый пароль. Действует 24 часа, один раз.</p><div class="invite-link">${esc(link)}</div>${r.networkOff||!r.url?'<p class="code-note">Ссылка ведёт на этот компьютер — коллеги откроют её только если включён доступ из офисной сети.</p>':''}`,
   [{text:'Скопировать ссылку',cls:'btn-primary',close:false,onClick:()=>copyText(link)},{text:'Готово',cls:'btn-light',onClick:()=>{if(current==='admin')renderPage()}}]);
+}
+// Руководитель: заметное напоминание сразу после входа, если сотрудники просят новый пароль
+async function notifyPasswordRequests(){
+ if(location.protocol==='file:'||!me||!can('users'))return;
+ let list=[];try{list=await api('/api/admin/password-requests')}catch{return}
+ document.querySelector('.pwreq-banner')?.remove();const page=document.getElementById('page');if(!list.length||!page)return;
+ const b=document.createElement('div');b.className='license-banner warn pwreq-banner';b.setAttribute('role','status');
+ b.innerHTML=list.map(x=>`<div class="pwreq-row"><span>🔑 <b>${esc(x.name)}</b> забыл(а) пароль и просит новый</span><button class="btn btn-primary btn-sm" data-reset-for="${esc(x.userId)}">Создать ссылку</button></div>`).join('');
+ b.querySelectorAll('[data-reset-for]').forEach(x=>x.onclick=()=>resetLinkFor(x.dataset.resetFor).then(()=>setTimeout(notifyPasswordRequests,300)).catch(e=>toast(e.message,true)));
+ page.before(b);
 }
 async function adminPasswordRequests(box){
  let list=[];try{list=await api('/api/admin/password-requests')}catch{return}

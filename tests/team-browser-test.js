@@ -87,9 +87,9 @@ const PNG=Buffer.from('89504e470d0a1a0a0000000d494844520000004000000030080200000
  // забыли пароль: вход по коду восстановления
  const c3=await browser.newContext({viewport:{width:1366,height:900},reducedMotion:'reduce'});const p3=await c3.newPage();p3.on('pageerror',e=>errors.push(e.message));
  await p3.addInitScript(()=>{try{localStorage.setItem('prometey_intro_seen','1')}catch{}});
- await p3.goto(BASE+'/');await p3.locator('#login-forgot').click();await p3.locator('#fg-code').waitFor();
+ await p3.goto(BASE+'/');await p3.locator('#login-email').fill('boss@kran.ru');await p3.locator('#login-forgot').click();await p3.locator('#ob-email').waitFor();ok(await p3.locator('#ob-pass').count()===0,'первый шаг «Забыли пароль?» — только e-mail, без поля пароля');ok((await p3.locator('#ob-email').inputValue())==='boss@kran.ru','e-mail подставлен со страницы входа');await p3.locator('#fg-go').click();await p3.locator('#fg-has-code').click();await p3.locator('#fg-code').waitFor();ok(await p3.locator('#ob-pass').count()===0,'на шаге кода нет поля пароля');
  if(SHOTS)await p3.screenshot({path:path.join(SHOTS,'9-forgot.png')});
- await p3.locator('#ob-email').fill('boss@kran.ru');await p3.locator('#fg-code').fill(ownerCode.toLowerCase());await p3.locator('#ob-pass').fill('Kran-Boss-2027!x');await p3.locator('#fg-go').click();
+ await p3.locator('#fg-code').fill('AAAA-BBBB-CCCC-DDDD');await p3.locator('#fg-go').click();await p3.getByText('Код не подходит').first().waitFor();ok(await p3.locator('#ob-pass').count()===0,'wrong code stays on the code step');await p3.locator('#fg-code').fill(ownerCode.toLowerCase());await p3.locator('#fg-go').click();await p3.locator('#ob-pass').waitFor();ok(await p3.getByText('Код верный').count()>0,'код проверен → шаг нового пароля');await p3.locator('#ob-pass').fill('Kran-Boss-2027!x');await p3.locator('#fg-go').click();
  await p3.getByText('Ваш код восстановления').waitFor();const code2=(await p3.locator('#rc-code').innerText()).trim();ok(code2!==ownerCode,'«Забыли пароль?» → вход по коду, выдан новый код');
  await p3.locator('.modal-foot').getByRole('button',{name:'Я сохранил код'}).click();await p3.locator('.nav').waitFor();ok(true,'owner is inside CRM with the new password');
  await p3.locator('#login-forgot').count();
