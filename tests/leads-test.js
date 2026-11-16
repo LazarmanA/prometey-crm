@@ -52,6 +52,17 @@ try{
  store.transaction(d=>{const c=d.clients.find(c=>c.id===other.id);c.managerId=director.id;c.inn='9922446688';return {changed:true}});
  const scoped=mcall('POST','/api/leads',{name:'Проверка чужого клиента',inn:'9922446688'}).body;
  ok(err(()=>mcall('POST','/api/leads/'+scoped.id+'/win',{}))?.status===409,'foreign client by INN is not linked to a manager lead');
+ // «Победа → сделка» одним запросом: заказчик с реквизитами, сделка, техника
+ const l2=call('POST','/api/leads',{name:'Олег',phone:'+7 900 765-43-21',equipment:'Автокран 25 т'}).body;
+ const conv=call('POST','/api/leads/'+l2.id+'/deal',{client:{name:'ООО «Кран-Сервис»',inn:'7705550001',kpp:'770501001',legalAddress:'г. Москва, ул. Кранова, 1',signatoryName:'Олегов Олег Олегович'},deal:{equipmentType:'Автокран 25 т',address:'Москва, Варшавское ш., 1',start:'2030-02-01T08:00'},lines:[{type:'Автокран',model:'Клинцы 25 т',unit:'shift',quantity:2,saleRate:30000,purchaseRate:22000}]});
+ const st2=store.read(),o2=st2.orders.find(o=>o.id===conv.body.orderId),c2=st2.clients.find(c=>c.id===conv.body.clientId);
+ ok(conv.status===201&&o2&&c2.kpp==='770501001'&&c2.signatoryName==='Олегов Олег Олегович'&&st2.orderItems.filter(i=>i.orderId===o2.id).length===1&&st2.leads.find(l=>l.id===l2.id).status==='won','lead → deal in one step: company with requisites, deal and line');
+ ok(err(()=>call('POST','/api/leads/'+l2.id+'/deal',{client:{name:'x'},deal:{}}))?.status===409,'second deal from the same lead refused');
+ const l3=call('POST','/api/leads',{name:'Пётр',phone:'+7 900 111-00-99'}).body;
+ ok(err(()=>mcall('POST','/api/leads/'+l3.id+'/take',{}))===undefined&&err(()=>mcall('POST','/api/leads/'+l3.id+'/deal',{client:{inn:'7705550001',name:'Чужая'},deal:{equipmentType:'a',address:'b',start:'2030-02-01T08:00'}}))?.status===409,'manager cannot attach a lead to another manager’s company by INN');
+ ok(err(()=>mcall('PATCH','/api/clients/'+c2.id+'/requisites',{kpp:'1'}))?.status===403,'requisites of a foreign company are closed to a manager');
+ ok(call('PATCH','/api/clients/'+c2.id+'/requisites',{bik:'044525225',bankAccount:'40702810400000000001'}).body.bik==='044525225','director saves bank details right from a document');
+ ok(err(()=>call('PATCH','/api/clients/'+c2.id+'/requisites',{inn:'7701234567'}))?.status===409,'duplicate INN refused with a hint');
  // очистить все
  const all=call('GET','/api/leads').body.map(l=>l.id);ok(call('POST','/api/leads/bulk',{ids:all,action:'delete'}).body.done===all.length&&call('GET','/api/leads').body.length===0,'admin clears all leads');
  ok(store.read().proposals.some(p=>p.id===kp.body.id)&&store.read().orders.some(o=>o.id===order.id),'clearing leads keeps КП and deals');

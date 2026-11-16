@@ -58,7 +58,8 @@ const browser=[
  ['UI: компании списком и карточка с лентой','tests/companies-browser-test.js'],
  ['UI: лиды — статусы, КП, победа → сделка','tests/leads-browser-test.js'],
  ['Сделка: подрядчик, часы, рейсы, смены','tests/deal-lines-test.js'],
- ['Сделка как заказ 1С: шапка, вкладки, таблица смен','tests/deal-doc-test.js']
+ ['Сделка как заказ 1С: шапка, вкладки, таблица смен','tests/deal-doc-test.js'],
+ ['Сквозной путь: лид → сделка → договор-счёт → смены → УПД','tests/flow-e2e-test.js']
 ];
 const suites=noBrowser?backend:[...backend,...browser];
 const results=[];

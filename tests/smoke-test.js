@@ -25,7 +25,7 @@ function check(condition,label){assert.ok(condition,label);checks++;console.log(
  check(!!company.id,'company creation');
  check((await req('/api/clients?q=9991234567',m)).body.some(x=>x.id===company.id),'normalized phone search');
  const create={...common,name:'Котлован ноябрь',clientId:company.id,objectId:'obj1',start:'2026-11-01T08:30',end:'2026-11-04T17:00'};
- for(const key of ['address','equipmentType','ownership','note','start']){const b={...create};delete b[key];check((await req('/api/orders',m,'POST',b)).status===400,'deal requires '+key)}
+ for(const key of ['address','equipmentType','ownership','start']){const b={...create};delete b[key];check((await req('/api/orders',m,'POST',b)).status===400,'deal requires '+key)}
  check((await req('/api/orders',m,'POST',{...create,objectId:'obj2'})).status===400,'foreign object rejected');
  const order=(await req('/api/orders',m,'POST',create)).body;
  check(!!order.id,'deal created');

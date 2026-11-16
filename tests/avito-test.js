@@ -44,7 +44,7 @@ const chat=(id,buyer,text,created,title='Аренда автокрана 25 т')
  const ivan=leads.find(l=>l.name==='Иван');
  check(ivan&&ivan.status==='new'&&/Аренда автокрана 25 т/.test(ivan.note)&&/avito\.ru\/profile\/messenger\/channel\/u2i-aaa/.test(ivan.note)&&ivan.nextAction==='Ответить в Авито','lead: buyer name, ad title, chat link, next action');
  check(ivan.events.filter(e=>e.type==='message').length===2&&ivan.events.some(e=>/\[фото\]/.test(e.text)),'all new messages of the chat in lead history');
- check(ivan.ownerId==='u-director','default responsible: administrator');
+ check(ivan.ownerId===''&&ivan.status==='new','no responsible by default: lead is «Не обработан» and visible to all managers');
  // повторное сообщение в тот же чат → тот же лид
  chats[0].last_message={...chats[0].last_message,content:{text:'А в субботу можно?'},created:now()+1};messages['u2i-aaa']=[{id:'3',author_id:9000,direction:'in',type:'text',content:{text:'А в субботу можно?'},created:now()+1}];
  r=await req('/api/integrations/avito/sync',D,'POST',{});check(r.status===200&&r.body.created===0&&r.body.updated===1,'next message added to the same lead, no duplicate');

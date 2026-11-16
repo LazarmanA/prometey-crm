@@ -44,17 +44,20 @@ const SHOTS=process.env.SHOTS;let checks=0;const ok=(c,l)=>{assert.ok(c,l);check
  await panel.locator('[data-client-doc="contract"]').click();await page.locator('#cd-deal').waitFor();
  ok((await page.locator('#cd-deal option').first().innerText()).includes('Рамочный'),'contract: framework (no deal) or by a deal');
  await page.locator('.modal-foot .save, .modal .save').first().click();
- await page.locator('#doc-fax').waitFor();ok(await page.locator('#doc-fax').isChecked(),'«С подписью и печатью» on by default');
+ // одно окно: реквизиты заказчика на месте, настройки свёрнуты
+ await page.locator('#doc-rq .rq').waitFor();ok(await page.locator('.rq-find').isVisible(),'customer requisites right in the document window with «Найти по ИНН»');
+ await page.locator('[data-rq="kpp"]').fill('770101001');await page.locator('[data-rq="legalAddress"]').fill('г. Москва, ул. Строителей, д. 1');
+ await page.locator('.doc-more summary').click();await page.locator('#doc-fax').waitFor();ok(await page.locator('#doc-fax').isChecked(),'«С подписью и печатью» on by default');
  if(SHOTS)await page.screenshot({path:path.join(SHOTS,'x2-issue.png')});
- await page.locator('.modal .save').first().click();await page.getByText('рамочный договор').waitFor();ok(await page.getByText('будут в документе').isVisible(),'preview: framework contract, facsimile included');
  let dl=page.waitForEvent('download');await page.locator('.modal .save').first().click();let file=await dl;let pdf=fs.readFileSync(await file.path());
- if(SHOTS)fs.writeFileSync(path.join(SHOTS,'contract.pdf'),pdf);ok(pdf.subarray(0,4).toString()==='%PDF'&&pdf.length>20000,'contract PDF downloaded (with images)');
+ if(SHOTS)fs.writeFileSync(path.join(SHOTS,'contract.pdf'),pdf);ok(pdf.subarray(0,4).toString()==='%PDF'&&pdf.length>20000,'contract PDF downloaded (with images) in one step');
+ ok(await page.evaluate(async()=>(await api('/api/clients')).find(c=>c.id==='c1')?.kpp==='770101001'),'requisites typed in the window saved to the company card');
  // ---- счёт без факсимиле ----
  await page.locator('.modal').waitFor({state:'detached'}).catch(()=>{});
  await page.locator('.documents-panel [data-client-doc="invoice"]').click();
  if(await page.locator('#cd-deal').count()){await page.locator('.modal .save').first().click()}
- await page.locator('#doc-fax').waitFor();await page.locator('#doc-fax').uncheck();
- await page.locator('.modal .save').first().click();await page.getByText('подпишут от руки').waitFor();ok(true,'invoice without facsimile: shown in preview');
+ await page.locator('#doc-rq .rq-short.ok').waitFor();ok(true,'requisites complete: one line with a green tick');
+ await page.locator('.doc-more summary').click();await page.locator('#doc-fax').waitFor();await page.locator('#doc-fax').uncheck();
  dl=page.waitForEvent('download');await page.locator('.modal .save').first().click();file=await dl;const pdf2=fs.readFileSync(await file.path());
  ok(pdf2.subarray(0,4).toString()==='%PDF'&&pdf2.length<pdf.length,'invoice PDF without images is lighter');
  await page.waitForTimeout(400);await page.evaluate(()=>{workspaceSelection={kind:'clients',id:'c1'};renderPage()});await page.locator('.documents-panel .doc-recent a').nth(1).waitFor();
