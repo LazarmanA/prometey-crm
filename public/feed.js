@@ -3,7 +3,8 @@ let feedFilter='all',feedQuery='',feedTimer=null;
 const feedTime=iso=>{const d=new Date(iso),diff=(Date.now()-d)/1000;if(diff<60)return 'только что';if(diff<3600)return Math.floor(diff/60)+' мин назад';if(diff<86400&&new Date().toDateString()===d.toDateString())return 'сегодня в '+d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});return d.toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})};
 const initials=name=>String(name||'?').split(/\s+/).filter(Boolean).slice(0,2).map(s=>s[0]).join('').toUpperCase()||'?';
 // Текст сообщения: экранируется, ссылки http(s) становятся кликабельными.
-function feedText(t){return esc(t).replace(/https?:\/\/[^\s<>&"']+/g,u=>`<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`)}
+let feedMentionNames=[];
+function feedText(t){const names=feedMentionNames.map(n=>'@'+n).sort((a,b)=>b.length-a.length);let safe=esc(t);const tokens=names.map(esc).map(n=>n.replace(/[.*+?^$\{\}()|[\]\\]/g,'\\$&'));if(tokens.length)safe=safe.replace(new RegExp('(^|\\s)('+tokens.join('|')+')(?=$|[\\s,.!?;:])','g'),(_,space,token)=>space+'<mark class="chat-mention-tag">'+token+'</mark>');return safe.replace(/https?:\/\/[^\s<>&"']+/g,u=>`<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`)}
 const fileSize=n=>n<1024?n+' Б':n<1048576?Math.round(n/1024)+' КБ':(n/1048576).toFixed(n<10485760?1:0).replace('.',',')+' МБ';
 const fileIcon=f=>{const e=(f.name.match(/\.([^.]+)$/)?.[1]||'').toLowerCase();return ({pdf:'PDF',doc:'DOC',docx:'DOC',xls:'XLS',xlsx:'XLS',csv:'XLS',ppt:'PPT',pptx:'PPT',zip:'ZIP',rar:'ZIP','7z':'ZIP',txt:'TXT',mp4:'▶',mov:'▶',mp3:'♪',dwg:'DWG'})[e]||(e?e.slice(0,4).toUpperCase():'FILE')};
 function filesHtml(files){if(!files||!files.length)return '';const imgs=files.filter(f=>f.image),docs=files.filter(f=>!f.image);
@@ -25,6 +26,7 @@ function postHtml(x,allowComments){
 async function feedPage(p){
  const qs=new URLSearchParams();if(feedFilter!=='all')qs.set('filter',feedFilter);if(feedQuery)qs.set('q',feedQuery);
  const data=await api('/api/feed?'+qs);let next=data.next;
+ feedMentionNames=(data.mentionPeople||[]).map(x=>x.name).filter(Boolean);
  p.innerHTML=`<div class="feed-wrap"><div class="page-head"><div><h1>Лента</h1><p>Новости компании — их видят все сотрудники.</p></div><a class="btn btn-light" href="/api/archive/messages" download title="Лента и переписка в ваших сделках одной страницей — сохранить или распечатать">Скачать архив</a></div>
  ${data.canPost?`<form class="panel feed-compose" id="feed-form"><label class="sr-only" for="feed-text">Сообщение</label><textarea class="field" id="feed-text" maxlength="5000" placeholder="Поделитесь новостью с коллегами… Файлы и фото можно перетащить сюда или вставить (Ctrl+V)"></textarea><div class="feed-attach" id="feed-attach" hidden></div><div class="row"><button type="button" class="btn btn-light btn-sm feed-clip" id="feed-clip" title="Прикрепить файлы: фото, документы, таблицы — до 10 файлов по 20 МБ">📎 Файлы</button><input type="file" id="feed-file" multiple hidden><label class="small"><input type="checkbox" id="feed-important"> Важное сообщение — сотрудники подтвердят прочтение</label><button class="btn btn-primary" id="feed-send">Опубликовать</button></div><div class="feed-drop" id="feed-drop">Отпустите, чтобы прикрепить</div></form>`:''}
  <div class="tabs-row"><div class="segmented">${[['all','Все'],['important','Важные'],['unread','Не прочитанные мной']].map(([v,t])=>`<button data-feed-filter="${v}" class="${feedFilter===v?'active':''}">${t}</button>`).join('')}</div><form id="feed-search" style="display:flex;gap:6px;flex:1;min-width:200px"><input class="field" id="feed-q" placeholder="Поиск по ленте" value="${esc(feedQuery)}" style="padding:8px 11px"><button class="btn btn-light btn-sm">Найти</button></form></div>
@@ -34,6 +36,17 @@ async function feedPage(p){
  const replace=x=>{const el=list.querySelector(`[data-post="${CSS.escape(x.id)}"]`);if(!el)return;const open=!el.querySelector('.comments')?.hidden;const tmp=document.createElement('div');tmp.innerHTML=postHtml(x,data.allowComments);const fresh=tmp.firstElementChild;if(open&&fresh.querySelector('.comments'))fresh.querySelector('.comments').hidden=false;el.replaceWith(fresh)};
  const act=async(fn)=>{try{await fn()}catch(e){toast(e.message,true)}};
  const form=p.querySelector('#feed-form');if(form)feedComposer(form,act);
+ let mentionMenu;
+ p.addEventListener('input',e=>{
+  const field=e.target;if(!field.matches('#feed-text,[data-comment-form] input,#ep-text'))return;
+  mentionMenu?.remove();const at=field.selectionStart,m=field.value.slice(0,at).match(/(?:^|\s)@([^@\s]*)$/);if(!m)return;
+  const menu=document.createElement('div');mentionMenu=menu;menu.className='feed-mention-menu';field.after(menu);
+  for(const person of (data.mentionPeople||[]).filter(x=>x.name.toLowerCase().includes(m[1].toLowerCase())).slice(0,12)){
+   const b=document.createElement('button');b.type='button';b.className='btn btn-light btn-sm';b.textContent=person.name;
+   b.onclick=()=>{field.setRangeText('@'+person.name+' ',at-m[1].length-1,at,'end');menu.remove();field.focus()};menu.append(b)
+  }
+ });
+ p.addEventListener('keydown',e=>{if(e.key==='Escape')mentionMenu?.remove()});
  p.querySelectorAll('[data-feed-filter]').forEach(b=>b.onclick=()=>{feedFilter=b.dataset.feedFilter;renderPage()});
  p.querySelector('#feed-search').onsubmit=e=>{e.preventDefault();feedQuery=val('feed-q').trim();renderPage()};
  p.querySelector('#feed-more').onclick=e=>act(async()=>{const q=new URLSearchParams(qs);q.set('before',next);const more=await api('/api/feed?'+q);list.insertAdjacentHTML('beforeend',more.posts.map(x=>postHtml(x,data.allowComments)).join(''));next=more.next;e.target.hidden=!next});
