@@ -204,7 +204,18 @@ async function searchPage(p){const d=await api('/api/search?archive=all&q='+enco
 function modal(title,body,onSave,saveText='Сохранить'){const previous=document.activeElement;modalRoot.innerHTML=`<div class="modal-backdrop"><form class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><h3 id="modal-title">${esc(title)}</h3><button type="button" class="close-btn" aria-label="Закрыть">×</button></div><div class="modal-body">${body}</div><div class="form-error" role="alert"></div><div class="modal-foot"><button type="button" class="btn btn-light cancel">Отмена</button><button type="submit" class="btn btn-primary save">${esc(saveText)}</button></div></form></div>`;const form=modalRoot.querySelector('form'),save=form.querySelector('.save');const close=()=>{modalRoot.innerHTML='';previous?.focus()};form.querySelector('.close-btn').onclick=close;form.querySelector('.cancel').onclick=close;form.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();close()}if(e.key==='Tab'){const els=[...form.querySelectorAll('button,input,select,textarea')].filter(x=>!x.disabled);const first=els[0],last=els.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}};form.onsubmit=async e=>{e.preventDefault();if(save.disabled)return;save.disabled=true;try{await onSave();close();toast('Сохранено');await renderPage()}catch(e){form.querySelector('.form-error').textContent=e.message;save.disabled=false}};(form.querySelector('input,select,textarea')||form.querySelector('button'))?.focus()}
 
 const firstScreen=()=>typeof startOnboardingOrLogin==='function'&&location.protocol!=='file:'?startOnboardingOrLogin():renderLogin();
-if(/(^#|&)(invite|reset)=/.test(location.hash))firstScreen();else api('/api/session').then(r=>{if(!r||!r.user)throw new Error('Требуется вход');me=r.user;renderApp()}).catch(()=>{me=null;firstScreen()});
+// Важное: переход по #reset/#invite в той же вкладке не перезагружает страницу.
+// Ссылка должна открывать форму, даже если сотрудник уже находится в CRM.
+function routeAccessLink(){
+ const params=new URLSearchParams(location.hash.slice(1));
+ if(!params.get('reset')&&!params.get('invite'))return false;
+ me=null;
+ modalRoot.innerHTML='';
+ firstScreen();
+ return true;
+}
+window.addEventListener('hashchange',()=>{routeAccessLink()});
+if(!routeAccessLink())api('/api/session').then(r=>{if(!r||!r.user)throw new Error('Требуется вход');me=r.user;renderApp()}).catch(()=>{me=null;firstScreen()});
 
 // Lead pipeline / follow-up control
 // Лиды — public/leads.js
