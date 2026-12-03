@@ -36,4 +36,6 @@ LICENSE_SERVER=https://pult.example.ru LICENSE_KEY=<ключ> NODE_EXE=... CRM=.
 
 История изменений — [`crm/CHANGELOG.md`](crm/CHANGELOG.md).
 
+Интеграция **Точка Банк** (входящие поступления, только чтение) — [`TOCHKA_BANK_SETUP.md`](TOCHKA_BANK_SETUP.md). Для работы нужен новый JWT в окружении сервера; размещённый ранее токен следует отозвать. Не включайте рабочую интеграцию до настройки HTTPS.
+
 © ПРОМЕТЕЙ. Все права защищены.
