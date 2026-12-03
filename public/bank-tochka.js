@@ -9,7 +9,7 @@ async function accBank(box){
   <div class="page-head"><div><h2>Точка Банк · входящие платежи</h2><p>Зачисления из банковской выписки. Поступления не проводятся автоматически в бухгалтерию.</p></div>
   <span class="badge">${status.configured?'Токен задан на сервере':'Не подключено'}</span></div>
   ${status.configured?'':`<p class="code-note">Для подключения администратор должен отозвать старый JWT, создать новый с доступом к счетам и выпискам и задать TOCHKA_API_TOKEN в окружении сервера. Не вводите токен в CRM или переписку.</p>`}
-  <div class="kpi-grid" style="margin:12px 0"><div class="kpi"><div class="label">Сохранено поступлений</div><div class="value">${status.counts.incoming}</div></div><div class="kpi"><div class="label">Поступления за выбранный период</div><div class="value money">${rub(data.totalRub)}</div></div></div>
+  <div class="kpi-grid" style="margin:12px 0"><div class="kpi"><div class="label">Сохранено поступлений</div><div class="value">${status.counts.incoming}</div></div><div class="kpi"><div class="label">Всего загруженных поступлений</div><div class="value money">${rub(data.totalRub)}</div></div></div>
   <div class="actions" style="flex-wrap:wrap;align-items:end">
    <label>Счёт в Точке<br><select id="bt-account" class="field" style="min-width:280px"><option value="">Нажмите «Получить счета»</option></select></label>
    <button type="button" class="btn btn-light" id="bt-accounts" ${status.configured?'':'disabled'}>Получить счета</button>
