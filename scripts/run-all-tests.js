@@ -43,6 +43,7 @@ const browser=[
  ['UI: лента, администрирование, бухгалтерия','tests/office-browser-test.js'],
  ['UI: перетаскивание файлов','tests/files-browser-test.js'],
  ['UI: вход, согласие, почта, Авито','tests/onboarding-browser-test.js'],
+ ['UI: ссылка восстановления пароля','tests/recovery-link-browser-test.js'],
  ['UI: регистрация, приглашение, файлы в ленте','tests/team-browser-test.js'],
  ['UI: регистрация организации и импорт','tests/org-browser-test.js'],
  ['UI: подпись и печать, документы из карточки компании','tests/facsimile-browser-test.js'],
