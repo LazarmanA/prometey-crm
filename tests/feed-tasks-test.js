@@ -1,0 +1,36 @@
+'use strict';
+const assert=require('node:assert/strict');
+const CRM=require('../lib/crm');
+const Feed=require('../lib/feed');
+const data=structuredClone(require('../crm/storage/data.demo.json'));
+const manager=data.users.find(u=>u.role==='manager');
+const director=data.users.find(u=>u.role==='director');
+const url=p=>new URL(p,'http://localhost');
+const call=(p,method='GET',body={},who=manager)=>CRM.handle(data,who,method,url(p),body).body;
+const feed=Feed.createFeed({settings:()=>({feed:{allowComments:true}})});
+const inFeed=(p,method='GET',body={},who=manager)=>feed(data,who,method,url(p),body).body;
+data.feed=[];data.tasks=[];
+const post=inFeed('/api/feed','POST',{text:'Проверить подачу техники на объект завтра',important:false,files:[]});
+assert.match(post.id,/^post_/);
+const targets=call('/api/tasks/targets?postId='+encodeURIComponent(post.id));
+assert(targets.some(t=>t.kind==='feed'&&t.id===post.id));
+assert(!call('/api/tasks/targets').some(t=>t.kind==='feed'),'Feed tasks only appear when started from post');
+const assignees=call('/api/tasks/assignees?kind=feed&id='+encodeURIComponent(post.id));
+assert(assignees.some(x=>x.id===manager.id));
+assert(assignees.some(x=>x.id===director.id));
+const task=call('/api/tasks','POST',{targetKind:'feed',targetId:post.id,
+ title:'Проверить подачу техники',description:'Из сообщения в ленте',
+ assigneeId:manager.id,coAssigneeId:director.id,dueAt:'2026-12-12T09:00:00+03:00',priority:'high'});
+assert.equal(task.targetKind,'feed');
+assert.equal(task.targetId,post.id);
+assert.equal(task.coAssignee, director.name);
+assert.match(task.targetName,/Пост ленты/);
+assert.equal(call('/api/tasks?kind=feed').length,1);
+assert.equal(call('/api/tasks/'+task.id).targetId,post.id);
+assert.equal(inFeed('/api/feed/post/'+post.id).text,post.text);
+assert.throws(()=>inFeed('/api/feed/'+post.id,'DELETE',{},manager),e=>e.status===409);
+assert.throws(()=>call('/api/tasks','POST',{targetKind:'feed',targetId:'post_missing',title:'Ошибка',assigneeId:manager.id,dueAt:'2026-12-12T09:00:00Z'}),e=>e.status===404);
+call('/api/tasks/'+task.id,'DELETE',{},manager);
+inFeed('/api/feed/'+post.id,'DELETE',{},manager);
+assert.throws(()=>inFeed('/api/feed/post/'+post.id),e=>e.status===404);
+console.log('PASS feed-tasks: create from post, co-assignee, role scope, task listing, source link, deletion guard');
