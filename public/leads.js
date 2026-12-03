@@ -50,8 +50,8 @@ async function leadsPage(p){
 }
 function leadQuick(l){const b=(act,text,cls='btn-light')=>`<button type="button" class="btn ${cls} btn-sm" data-ld-act="${act}" data-id="${esc(l.id)}">${text}</button>`;
  if(l.status==='new')return b('take','Взять в работу','btn-primary');
- if(l.status==='in_progress')return b('kp','КП')+' '+b('win','Победа','btn-win');
- if(l.status==='kp_sent')return b('kp','Ещё КП')+' '+b('win','Победа','btn-win');
+ if(l.status==='in_progress')return b('kp','КП')+' '+b('win','Создать сделку','btn-win');
+ if(l.status==='kp_sent')return b('kp','Ещё КП')+' '+b('win','Создать сделку','btn-win');
  if(l.status==='won')return l.orderId?`<span class="muted small">Сделка ${esc(l.order||'')}</span>`:b('deal','Создать сделку','btn-win');
  return b('restore','Вернуть в работу');
 }
@@ -106,7 +106,7 @@ async function openLeadDeal(l,meta){
   let rows=(kp?.items||[]).filter(i=>i.name||i.equipmentId).map(i=>{const e=fleet.find(x=>x.id===i.equipmentId);return {text:e?eqLabel(e):i.name,unit:i.unit||'shift',quantity:1,saleRate:i.rate||'',purchaseRate:''}});
   if(!rows.length)rows=[{text:l.equipment||'',unit:'shift',quantity:1,saleRate:'',purchaseRate:''}];
   const nh=new Date(Date.now()+3600e3);nh.setMinutes(0,0,0);const start=new Date(nh.getTime()-nh.getTimezoneOffset()*6e4).toISOString().slice(0,16);
-  modal('Победа → сделка',`<p class="muted">Заполните, что знаете, — остальное можно дописать в сделке. После сохранения сразу откроется сделка: оттуда выставляется счёт.</p>
+  modal('Создать сделку из заявки',`<p class="muted">Заполните, что знаете, — остальное можно дописать в сделке. После сохранения сразу откроется сделка: оттуда выставляется счёт.</p>
    <div id="lw-rq"></div><p class="small" id="lw-hint"></p>
    <div class="form-grid">${input('lw-what','Что нужно (вид техники)',l.equipment||rows[0].text||'','text',true,'placeholder="Экскаватор-погрузчик"')}${input('lw-addr','Адрес работ',l.address||'','text',true,'placeholder="Москва, ул. Профсоюзная, 65"')}${input('lw-start','Начало',start,'datetime-local',true)}${input('lw-end','Окончание (если известно)','','datetime-local')}</div>
    <h4 class="line-h">Техника и цены${kp?` <span class="muted small">— из КП ${esc(kp.number||'')}</span>`:''}</h4>
@@ -118,7 +118,7 @@ async function openLeadDeal(l,meta){
    if(!val('lw-what').trim()||!val('lw-addr').trim())throw new Error('Заполните «Что нужно» и адрес работ');
    const lines=rows.filter(r=>String(r.text).trim()).map(r=>{const e=fleet.find(x=>eqLabel(x)===String(r.text).trim());const [type,...rest]=String(r.text).split('·').map(x=>x.trim());if(r.saleRate===''||!(Number(r.saleRate)>=0))throw new Error('Укажите цену клиенту для «'+r.text+'»');return {...(e?{equipmentId:e.id}:{type,model:rest.join(' ')}),unit:r.unit,quantity:Number(r.quantity)||1,saleRate:Number(r.saleRate),purchaseRate:Number(r.purchaseRate)||0}});
    const res=await api('/api/leads/'+encodeURIComponent(l.id)+'/deal',{method:'POST',body:JSON.stringify({client:{...c,phone:c.phone||l.phone,email:c.email||l.email},deal:{equipmentType:val('lw-what'),address:val('lw-addr'),start:val('lw-start'),end:val('lw-end'),ownership:'mixed',note:val('lw-note')},lines})});
-   toast('Победа! Сделка '+res.orderNumber+' создана');setTimeout(()=>{current='orders';workspaceSelection={kind:'orders',id:res.orderId};renderApp()},0)
+   toast('Сделка '+res.orderNumber+' создана');setTimeout(()=>{current='orders';workspaceSelection={kind:'orders',id:res.orderId};renderApp()},0)
   },'Создать сделку');
   document.querySelector('.modal')?.classList.add('modal-wide');
   const rq=requisitesBlock(document.getElementById('lw-rq'),{name:l.company||'',inn:l.inn||'',phone:l.phone||'',email:l.email||''},{title:'Заказчик',open:true});
