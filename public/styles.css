@@ -52,3 +52,15 @@ kbd{display:inline-block;font:600 12px/1.4 ui-monospace,Menlo,Consolas,monospace
 @media(max-width:800px){.login-card-brand{display:flex}}
 .update-banner{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:300;background:#101828;color:#fff;border-radius:12px;padding:10px 12px 10px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.25);font-size:14px;max-width:calc(100vw - 32px)}
 .ok-text{color:#15803d}
+
+
+/* Менеджер: основные разделы остаются на виду, дополнительные доступны по запросу. */
+.nav-extra{margin:4px 0 6px}
+.nav-extra>summary{cursor:pointer;list-style:none;padding:11px 12px;color:#c9ced7;font-weight:650;border-radius:12px;user-select:none}
+.nav-extra>summary::-webkit-details-marker{display:none}
+.nav-extra>summary::before{content:'▸';display:inline-block;width:24px;color:#ffb67f}
+.nav-extra[open]>summary::before{content:'▾'}
+.nav-extra>summary:hover,.nav-extra[open]>summary{background:#242830;color:#fff}
+.nav-extra-items{display:flex;flex-direction:column;gap:4px;padding-left:9px}
+.nav-extra-items button{font-size:13px}
+.nav-extra>summary:focus-visible{outline:2px solid #ffb67f;outline-offset:2px}
