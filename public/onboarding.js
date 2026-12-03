@@ -146,7 +146,9 @@ function renderForgot(step='email'){
 }
 // Открыта ссылка «новый пароль» от руководителя
 async function renderReset(resetToken){
- let info;try{const r=await fetch('/api/password/reset/'+encodeURIComponent(resetToken));info=await r.json()}catch{info={error:'CRM не отвечает'}}
+ let info;try{const r=await fetch('/api/password/reset/'+encodeURIComponent(resetToken),{cache:'no-store'});info=await r.json()}catch{info={error:'CRM не отвечает'}}
+ // Если пользователь открыл другую ссылку до завершения запроса, не показываем старую форму.
+ if(new URLSearchParams(location.hash.slice(1)).get('reset')!==resetToken)return;
  if(!info||info.error){onboardShell('Ссылка не работает',esc(info?.error||'Ссылка недействительна'),`<button class="btn btn-primary w100 login-submit" id="ob-login">Ко входу</button>`);document.getElementById('ob-login').onclick=()=>{history.replaceState(null,'',location.pathname);renderLogin()};return}
  onboardShell(info.welcome?`Добро пожаловать в ${esc(info.company)}`:'Новый пароль',info.welcome?`${esc(info.name)}, для вас создана учётная запись. Ваш логин — ${esc(info.email)}. Придумайте пароль — и сразу начнёте работу.`:`${esc(info.name)} · ${esc(info.email)}. Придумайте новый пароль.`,`<form id="fg-form"><input type="hidden" id="ob-email" value="${esc(info.email)}">
   <label for="ob-pass">Новый пароль</label><div class="pass-wrap"><input class="field" type="password" id="ob-pass" required autocomplete="new-password"><button type="button" class="pass-eye" id="ob-eye" aria-label="Показать пароль">👁</button></div><ul class="pw-checks" id="ob-checks"></ul>
@@ -155,9 +157,16 @@ async function renderReset(resetToken){
  document.getElementById('fg-form').onsubmit=async e=>{e.preventDefault();const b=document.getElementById('fg-go');b.disabled=true;try{await afterRegister(await api('/api/password/reset/'+encodeURIComponent(resetToken),{method:'POST',body:JSON.stringify({password:document.getElementById('ob-pass').value})}))}catch(err){toast(err.message,true)}finally{b.disabled=false}};
 }
 // Руководитель: ссылка для нового пароля сотрудника
+function localResetUrl(r){
+ // Адрес из ответа сервера может указывать на внутренний IP/HTTP при работе за nginx.
+ // Сотрудник должен получить именно тот origin, с которого руководитель открыл CRM.
+ const fragment=String(r?.link||'');
+ if(!/^#reset=[A-Za-z0-9_-]{16,64}$/.test(fragment))throw new Error('Сервер не выдал корректную ссылку восстановления');
+ return location.origin+'/'+fragment;
+}
 async function resetLinkFor(userId){
- const r=await api(`/api/admin/users/${encodeURIComponent(userId)}/reset-link`,{method:'POST',body:'{}'});const link=r.url||(location.origin+'/'+r.link);
- sheet('Ссылка для нового пароля',`<p>Отправьте ссылку сотруднику <b>${esc(r.name)}</b> в мессенджер. По ней он сам задаст новый пароль. Действует 24 часа, один раз.</p><div class="invite-link">${esc(link)}</div>${r.networkOff||!r.url?'<p class="code-note">Ссылка ведёт на этот компьютер — коллеги откроют её только если включён доступ из офисной сети.</p>':''}`,
+ const r=await api(`/api/admin/users/${encodeURIComponent(userId)}/reset-link`,{method:'POST',body:'{}'});const link=localResetUrl(r);
+ sheet('Ссылка для нового пароля',`<p>Отправьте ссылку сотруднику <b>${esc(r.name)}</b> в мессенджер. По ней он сам задаст новый пароль. Действует 24 часа, один раз.</p><div class="invite-link">${esc(link)}</div>${['localhost','127.0.0.1'].includes(location.hostname)?'<p class="code-note">Ссылка ведёт на этот компьютер. Для сотрудников откройте CRM через доступный им адрес.</p>':location.protocol!=='https:'?'<p class="code-note">Внимание: CRM открыта без HTTPS. Передавайте реальные пароли и ссылки только через защищённый адрес CRM (HTTPS).</p>':''}`,
   [{text:'Скопировать ссылку',cls:'btn-primary',close:false,onClick:()=>copyText(link)},{text:'Готово',cls:'btn-light',onClick:()=>{if(current==='admin')renderPage()}}]);
 }
 // Руководитель: заметное напоминание сразу после входа, если сотрудники просят новый пароль
