@@ -6,16 +6,15 @@
 
 | Папка | Что внутри |
 |---|---|
-| [`crm/`](crm) | Сама CRM: Node.js 22+ без внешних зависимостей, база SQLite (`node:sqlite`). Запуск: `cd crm && npm start` → http://127.0.0.1:3030 |
+| [корень репозитория](.) | Актуальная CRM 1.9.3: Node.js 24+ и SQLite (`node:sqlite`). Запуск: `npm start` → http://127.0.0.1:3030 |\n| [`crm/`](crm) | Архивная копия CRM 1.7.6. Не используйте для развёртывания версии 1.9.3. |
 | [`installer/`](installer) | Установщик для Windows (Go): `PrometeyCRM-Setup-<версия>.exe`, установка в один щелчок без прав администратора |
 | [`vendor/`](vendor) | Пульт продавца: все установки CRM, подписки и оплаты, состояние сервисов, пользователи |
 | [`deploy/`](deploy) | Установка CRM на сервер Linux (nginx, HTTPS, systemd) |
 
 ## Быстрый старт (разработка)
 ```
-cd crm
-npm start            # демо: director@prometey.local / director
-npm run test:full    # все проверки (нужен Chromium для UI-тестов)
+npm start            # старт актуального кода из корня репозитория; для production настройте безопасные реквизиты
+npm run test:full    # проверки из корня (нужен Chromium для UI-тестов)
 ```
 
 ## Сборка установщика Windows
