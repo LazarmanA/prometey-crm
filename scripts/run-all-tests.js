@@ -12,6 +12,7 @@ const backend=[
  ['Синтаксис + release gate','tests/release-test.js'],
  ['Лиды','tests/leads-test.js'],
  ['Задачи по постам ленты','tests/feed-tasks-test.js'],
+ ['Точка Банк: поступления и защита токена','tests/tochka-bank-test.js'],
  ['Бланк без полей заполняется сам','tests/autotemplate-test.js'],
  ['Документы: три типа','tests/documents-three-types-test.js'],
  ['Логотипы и свои шаблоны договоров','tests/files-test.js'],
