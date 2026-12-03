@@ -9,6 +9,7 @@ const Access=require('./lib/access');
 const Documents=require('./lib/documents');
 const {pdfEngine}=require('./lib/pdf');
 const integrations=require('./lib/integrations').createIntegrations();
+const createTochka=require('./lib/tochka').createTochka;
 const adminApi=require('./lib/admin').createAdmin();
 const ROOT=__dirname,PUBLIC=path.join(ROOT,'public');
 const DATA_FILE=process.env.DATA_FILE||path.join(ROOT,'storage/data.demo.json');
@@ -30,6 +31,7 @@ const SESSION_MS=Number(process.env.SESSION_TTL_HOURS||24)*3600000;
 const VERSION=require('./package.json').version;
 const MAX_SESSIONS_PER_USER=20;
 const Avito=require('./lib/avito').createAvito({dataDir:path.dirname(DB_FILE),store});
+const tochka=createTochka({store});
 const LicenseLib=require('./lib/license');
 const License=LicenseLib.createLicense({dataDir:path.dirname(DB_FILE),store,version:VERSION,collect:LicenseLib.collector({store,dbFile:DB_FILE,pdfEngine,backupsDir:()=>process.env.BACKUP_DIR||path.join(path.dirname(DB_FILE),'backups'),logFile:process.env.PROMETEY_LAUNCHER_LOG||'',extra:d=>Privacy.forVendor(d)})});
 const Journal=require('./lib/journal').createJournal({CRM});
@@ -221,6 +223,7 @@ async function api(req,res,url){
  if(url.pathname.startsWith('/api/telephony'))return json(res,200,telephony.admin(user,req.method,url,body));
  if(url.pathname==='/api/logout'&&req.method==='POST'){store.transaction(d=>{const h=Security.tokenHash(raw);d.sessions=(d.sessions||[]).filter(s=>s.tokenHash!==h);return {changed:true}});Security.clearSessionCookie(res,{secure:secureRequest(req)});return json(res,200,{ok:true})}
  if(url.pathname==='/api/integrations/avito'||url.pathname.startsWith('/api/integrations/avito/'))return json(res,200,await Avito.admin(user,req.method,url,body,store.read()));
+ if(url.pathname.startsWith('/api/bank/tochka/'))return json(res,200,await tochka(user,req.method,url,body));
  if(url.pathname.startsWith('/api/integrations'))return json(res,200,await integrations(user,req.method,url,body,store.read()));
  const result=store.transaction(current=>CRM.handle(current,user,req.method,url,body));return json(res,result.status,result.body);
 }
