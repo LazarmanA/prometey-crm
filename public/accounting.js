@@ -21,13 +21,13 @@ const accRun=async(fn,btn)=>{if(btn)btn.disabled=true;try{return await fn()}catc
 
 async function accountingPage(p){
  const sum=await api('/api/accounting/summary');const edit=sum.canEdit;
- const tabs=[['overview','Обзор'],['registry','Заказы'],['work','Проверка работ'],['real','Реализации и ЭДО'],['supshifts','Смены поставщиков'],['purchases','Поступления'],['cash','Деньги'],['debts','Взаиморасчёты'],['suppliers','Поставщики'],['pnl','Доходы и расходы'],['sales','Продажи и НДС'],['clients','Контрагенты'],['signers','Подписи и образцы']];if(accTab==='pay')accTab='cash';
+ const tabs=[['overview','Обзор'],['registry','Заказы'],['work','Проверка работ'],['real','Реализации и ЭДО'],['supshifts','Смены поставщиков'],['purchases','Поступления'],['cash','Деньги'],['bank','Банк · поступления'],['debts','Взаиморасчёты'],['suppliers','Поставщики'],['pnl','Доходы и расходы'],['sales','Продажи и НДС'],['clients','Контрагенты'],['signers','Подписи и образцы']];if(accTab==='pay')accTab='cash';
  p.innerHTML=`<div class="page-head"><div><h1>Бухгалтерия</h1><p>Заказы и смены → реализации заказчикам и документы подрядчиков → деньги: поступления и расходы.</p></div><div class="actions">${edit?'<button class="btn btn-primary" id="acc-new-real">Создать реализацию</button>':''}</div></div>
  <div class="tabs-row"><div class="segmented">${tabs.map(([v,t])=>`<button data-acc-tab="${v}" class="${accTab===v?'active':''}">${t}${v==='work'&&sum.work.unchecked?` · ${sum.work.unchecked}`:''}</button>`).join('')}</div></div><div id="acc-body"><div class="muted">Загрузка…</div></div>`;
  p.querySelectorAll('[data-acc-tab]').forEach(b=>b.onclick=()=>{accTab=b.dataset.accTab;renderPage()});
  p.querySelector('#acc-new-real')?.addEventListener('click',()=>realizationEditor({}));
  const body=p.querySelector('#acc-body');
- const views={overview:accOverview,registry:accRegistry,work:accWork,real:accRealizations,supshifts:accSupShifts,purchases:accPurchases,cash:accCash,pay:accCash,debts:accDebts,suppliers:accSuppliers,pnl:accPnl,sales:accSales,clients:accClients,signers:accSigners};
+ const views={overview:accOverview,registry:accRegistry,work:accWork,real:accRealizations,supshifts:accSupShifts,purchases:accPurchases,cash:accCash,pay:accCash,bank:accBank,debts:accDebts,suppliers:accSuppliers,pnl:accPnl,sales:accSales,clients:accClients,signers:accSigners};
  await views[accTab](body,sum);
 }
 async function accOverview(box,sum){
