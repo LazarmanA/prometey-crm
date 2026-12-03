@@ -206,16 +206,29 @@ function modal(title,body,onSave,saveText='Сохранить'){const previous=d
 const firstScreen=()=>typeof startOnboardingOrLogin==='function'&&location.protocol!=='file:'?startOnboardingOrLogin():renderLogin();
 // Важное: переход по #reset/#invite в той же вкладке не перезагружает страницу.
 // Ссылка должна открывать форму, даже если сотрудник уже находится в CRM.
-function routeAccessLink(){
+function hasAccessHash(){
  const params=new URLSearchParams(location.hash.slice(1));
- if(!params.get('reset')&&!params.get('invite'))return false;
+ return !!(params.get('reset')||params.get('invite'));
+}
+function routeAccessLink(){
+ if(!hasAccessHash())return false;
  me=null;
  modalRoot.innerHTML='';
  firstScreen();
  return true;
 }
-window.addEventListener('hashchange',()=>{routeAccessLink()});
-if(!routeAccessLink())api('/api/session').then(r=>{if(!r||!r.user)throw new Error('Требуется вход');me=r.user;renderApp()}).catch(()=>{me=null;firstScreen()});
+let accessHashOpen=routeAccessLink();
+window.addEventListener('hashchange',()=>{
+ if(routeAccessLink()){accessHashOpen=true;return}
+ // «Назад» из ссылки восстановления должен вернуть на обычный вход.
+ if(accessHashOpen){accessHashOpen=false;me=null;firstScreen()}
+});
+if(!accessHashOpen)api('/api/session').then(r=>{
+ // Поздний ответ сессии не должен закрыть форму восстановления.
+ if(hasAccessHash())return;
+ if(!r||!r.user)throw new Error('Требуется вход');
+ me=r.user;renderApp()
+}).catch(()=>{if(hasAccessHash())return;me=null;firstScreen()});
 
 // Lead pipeline / follow-up control
 // Лиды — public/leads.js
