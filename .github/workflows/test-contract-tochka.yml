@@ -1,0 +1,36 @@
+name: Contract and Tochka validation
+on:
+  pull_request:
+    paths:
+      - 'lib/**'
+      - 'public/**'
+      - 'tests/**'
+      - '.github/workflows/test-contract-tochka.yml'
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Syntax
+        run: |
+          node --check lib/docx.js
+          node --check lib/documents.js
+          node --check lib/docforms.js
+          node --check lib/contract-appendices.js
+          node --check lib/tochka.js
+          node --check lib/accounting.js
+          node --check public/documents.js
+          node --check public/requisites.js
+          node --check public/accounting.js
+      - name: Tochka API mock
+        run: node tests/tochka-test.js
+      - name: Contract document QA
+        run: node tests/contract-document-quality-test.js
+      - name: One-click contract with filled appendices
+        run: node tests/contract-oneclick-test.js
