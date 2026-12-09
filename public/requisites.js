@@ -1,7 +1,22 @@
 'use strict';
 // Реквизиты заказчика прямо там, где они нужны (счёт, договор, УПД, перевод лида в сделку): ИНН → «Найти по ИНН» заполняет остальное.
 // Если всё заполнено — показываем одну строку с галочкой и кнопкой «Изменить».
-function reqComplete(c,contract=false){const inn=String(c.inn||'').replace(/\D/g,'');if(c.person)return !!String(c.name||'').trim();return !!String(c.name||'').trim()&&/^\d{10}(\d{2})?$/.test(inn)&&(inn.length===12||/^\d{9}$/.test(String(c.kpp||'').replace(/\D/g,'')))&&!!String(c.legalAddress||'').trim()&&(!contract||!!String(c.phone||'').trim()&&!!String(c.signatoryName||'').trim()&&!!String(c.signatoryPosition||'').trim()&&!!String(c.signatoryBasis||'').trim()&&!!String(c.bankName||'').trim()&&/^\d{20}$/.test(String(c.bankAccount||''))&&/^\d{9}$/.test(String(c.bik||''))&&/^\d{20}$/.test(String(c.correspondentAccount||'')))}
+// Список конкретно недостающих полей; автопоиск заполняет только сведения госреестра.
+// Банковские реквизиты покупателя и контактный телефон DaData не гарантирует.
+function reqMissing(c,contract=false){
+ const v=k=>String(c?.[k]||'').trim(), digits=k=>v(k).replace(/\D/g,''), missing=[];
+ if(c?.person){if(!v('name'))missing.push('ФИО заказчика');return missing}
+ if(!v('name'))missing.push('Название заказчика');
+ if(!/^\d{10}(\d{2})?$/.test(digits('inn')))missing.push('ИНН (10 или 12 цифр)');
+ if(digits('inn').length===10&&!/^\d{9}$/.test(digits('kpp')))missing.push('КПП (9 цифр)');
+ if(!v('legalAddress'))missing.push('Юридический адрес');
+ if(contract){
+  for(const [k,label] of [['phone','Телефон заказчика'],['signatoryName','ФИО подписанта'],['signatoryPosition','Должность подписанта'],['signatoryBasis','Основание полномочий'],['bankName','Наименование банка']])if(!v(k))missing.push(label);
+  for(const [k,label,len] of [['bankAccount','Расчётный счёт',20],['bik','БИК',9],['correspondentAccount','Корреспондентский счёт',20]])if(digits(k).length!==len)missing.push(label+' ('+len+' цифр)');
+ }
+ return missing;
+}
+function reqComplete(c,contract=false){return reqMissing(c,contract).length===0}
 function requisitesBlock(host,client={},{title='Заказчик',open=null,allowPerson=true,showBank=false}={}){
  const st={...client,legalAddress:client.legalAddress||(client.address&&client.address!=='—'?client.address:'')};let expanded=open??!reqComplete(st,showBank),dirty=false;
  const field=(k,label,extra='')=>`<label class="rq-f"><span>${label}</span><input class="field" data-rq="${k}" value="${esc(st[k]||'')}" ${extra}></label>`;
@@ -11,15 +26,23 @@ function requisitesBlock(host,client={},{title='Заказчик',open=null,allo
    <div class="rq-inn">${field('inn',st.person?'ИНН (если есть)':'ИНН','inputmode="numeric" maxlength="12" placeholder="10 или 12 цифр"')}${st.person?'':'<button type="button" class="btn btn-dark btn-sm rq-find">Найти по ИНН</button>'}</div>
    <div class="rq-grid">${field('name',st.person?'ФИО':'Название','placeholder="'+(st.person?'Иванов Иван Иванович':'ООО «Ромашка»')+'"')}${st.person?'':field('kpp','КПП','inputmode="numeric" maxlength="9"')}${field('legalAddress',st.person?'Адрес (регистрации)':'Юридический адрес')}
     ${st.person?'':field('signatoryName','Подписант (ФИО)','placeholder="Иванов Иван Иванович"')+field('signatoryPosition','Должность подписанта','placeholder="Генеральный директор"')}</div>${showBank&&!st.person?`<p class="muted small"><b>Банковские реквизиты заказчика для договора</b></p><div class="rq-grid">${field('phone','Телефон заказчика')}${field('email','E-mail (необязательно)')}${field('bankName','Банк')}${field('bankAccount','Расчётный счёт','inputmode="numeric" maxlength="20"')}${field('bik','БИК','inputmode="numeric" maxlength="9"')}${field('correspondentAccount','Корреспондентский счёт','inputmode="numeric" maxlength="20"')}${field('signatoryBasis','Основание полномочий','placeholder="Устава"')}</div>`:''}
-   <p class="muted small rq-msg">${st.person?'Для физлица достаточно ФИО.':'Впишите ИНН и нажмите «Найти по ИНН» — название, КПП, адрес и директор заполнятся сами.'}</p></div>`;
-  host.querySelectorAll('[data-rq]').forEach(i=>i.oninput=()=>{st[i.dataset.rq]=i.value;dirty=true});
+   <p class="muted small rq-msg"></p></div>`;
+  const hint=()=>{const m=host.querySelector('.rq-msg');if(!m)return;const missing=reqMissing(st,showBank);
+   m.textContent=missing.length?'Для выпуска документа ещё нужны: '+missing.join('; ')+'. Реквизиты можно заполнить вручную.':'Все обязательные реквизиты заполнены. Можно выпускать документ.';
+   m.classList.toggle('warn-text',!!missing.length);
+  };
+  host.querySelectorAll('[data-rq]').forEach(i=>i.oninput=()=>{st[i.dataset.rq]=i.value;dirty=true;hint()});
   host.querySelector('[data-rq-person]')?.addEventListener('change',e=>{st.person=e.target.checked;dirty=true;draw()});
+  hint();
   const find=host.querySelector('.rq-find');if(find)find.onclick=async()=>{const inn=String(st.inn||'').replace(/\D/g,'');if(!/^\d{10}(\d{2})?$/.test(inn)){toast('ИНН — 10 цифр у организации или 12 у ИП',true);return host.querySelector('[data-rq="inn"]').focus()}
-   find.disabled=true;find.textContent='Ищу…';try{const r=await api('/api/company/lookup',{method:'POST',body:JSON.stringify({kind:'inn',query:inn})});Object.assign(st,{name:r.shortName||r.name||st.name,fullName:r.name||'',kpp:r.kpp||'',legalAddress:r.address||st.legalAddress,ogrn:r.ogrn||'',signatoryName:r.signatoryName||st.signatoryName||'',signatoryPosition:r.signatoryPosition||st.signatoryPosition||'',phone:st.phone||r.phone||'',email:st.email||r.email||''});dirty=true;draw();toast('Нашли: '+st.name)}
-   catch(e){find.disabled=false;find.textContent='Найти по ИНН';const m=host.querySelector('.rq-msg');if(m){m.textContent=/вручную/i.test(e.message)?e.message:e.message+'. Впишите реквизиты вручную.';m.classList.add('warn-text')}}};
+   find.disabled=true;find.textContent='Ищу…';try{const r=await api('/api/company/lookup',{method:'POST',body:JSON.stringify({kind:'inn',query:inn})});
+    if(String(st.inn||'').replace(/\D/g,'')!==inn){toast('ИНН изменился во время поиска. Нажмите «Найти» повторно.',true);return}
+    Object.assign(st,{name:r.shortName||r.name||st.name,fullName:r.name||st.fullName||'',kpp:r.kpp||st.kpp||'',legalAddress:r.address||st.legalAddress,ogrn:r.ogrn||st.ogrn||'',signatoryName:r.signatoryName||st.signatoryName||'',signatoryPosition:r.signatoryPosition||st.signatoryPosition||'',phone:st.phone||r.phone||'',email:st.email||r.email||''});
+    dirty=true;draw();toast('Найдено в реестре: '+st.name+'. Банковские реквизиты и телефон проверьте отдельно.')}
+   catch(e){find.disabled=false;find.textContent='Найти по ИНН';const m=host.querySelector('.rq-msg');if(m){m.textContent='Поиск по ИНН: '+e.message+'. Введённые вами реквизиты сохранены в форме. Вы можете заполнить их вручную.';m.classList.add('warn-text')}}};
  };
  draw();
- return {get:()=>({...st,inn:String(st.inn||'').replace(/\D/g,''),kpp:String(st.kpp||'').replace(/\D/g,'')}),complete:()=>reqComplete(st,showBank),dirty:()=>dirty,expand:()=>{expanded=true;draw()},
+ return {get:()=>({...st,inn:String(st.inn||'').replace(/\D/g,''),kpp:String(st.kpp||'').replace(/\D/g,'')}),complete:()=>reqComplete(st,showBank),missing:()=>reqMissing(st,showBank),dirty:()=>dirty,expand:()=>{expanded=true;draw()},
   // сохранить в карточку компании (если поменяли)
   async save(id=client.id){if(!dirty||!id)return st;const v=this.get();const r=await api('/api/clients/'+encodeURIComponent(id)+'/requisites',{method:'PATCH',body:JSON.stringify({name:v.name,inn:v.inn,kpp:v.kpp,legalAddress:v.legalAddress,signatoryName:v.signatoryName||'',signatoryPosition:v.signatoryPosition||'',ogrn:v.ogrn||'',fullName:v.fullName||'',person:!!v.person,...(v.phone?{phone:v.phone}:{}),...(v.email?{email:v.email}:{}),...(showBank?{bankName:v.bankName||'',bankAccount:v.bankAccount||'',bik:v.bik||'',correspondentAccount:v.correspondentAccount||'',signatoryBasis:v.signatoryBasis||'Устава'}:{})})});dirty=false;Object.assign(st,r);return r}};
 }
