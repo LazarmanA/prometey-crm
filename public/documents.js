@@ -30,14 +30,24 @@ function openLegalEntityModal(x={}){modal(x.id?'Реквизиты органи�
 async function startDocument(orderId,type,forcedSource,opts={}){
  try{
   const entities=await api('/api/documents/legal-entities');if(!entities.length){if(can('settings'))return openLegalEntity({});throw Error('Руководитель должен заполнить реквизиты организации')}
-  const entity=entities[0],withLines=['invoice','contract_invoice'].includes(type);
+  const entity=entities[0],withLines=['invoice','contract_invoice'].includes(type)||(type==='contract'&&!!orderId);
   const [tpls,draft]=await Promise.all([api('/api/templates?type='+type).catch(()=>[]),api('/api/documents/preview',{method:'POST',body:JSON.stringify({type,orderId,clientId:opts.clientId||'',legalEntityId:entity.id,draft:true,source:'plan'})})]);
   const tplDefault=(tpls.find(t=>t.isDefault)||{}).id||'';
   const plan=draft.planItems||[],actual=draft.actualItems||[];let source=forcedSource||(actual.length?'actual':'plan');
   const fromRequest=()=>[{description:'Услуги спецтехники с экипажем: '+(draft.request?.equipmentType||'техника'),quantity:1,unit:'shift',rate:''}];
   let lines=(source==='actual'?actual:plan).map(i=>({description:i.description,quantity:i.quantity,unit:i.unit,rate:i.rate,sourceType:i.sourceType,sourceId:i.sourceId}));if(withLines&&!lines.length)lines=fromRequest();
   const title=type==='contract_invoice'?'Договор-счёт':type==='invoice'?'Счёт на оплату':'Договор';
-  modal(title+(draft.order?' · '+draft.order.number:''),`<div id="doc-rq"></div>
+  const contractInputs=type==='contract'&&orderId?`<fieldset class="doc-contract-extra"><legend><b>Данные для заполненной заявки и приложений к договору</b></legend><div class="form-grid">
+ <label>Дата и время начала работ<input class="field" id="doc-ct-start" type="datetime-local"></label>
+ <label>Адрес объекта<input class="field" id="doc-ct-address" value="${esc(draft.request?.address||draft.order?.address||'')}"></label>
+ <label>Контактное лицо, телефон<input class="field" id="doc-ct-contact" value="${esc([draft.client?.contact,draft.client?.phone].filter(Boolean).join(', '))}"></label>
+ <label>Режим работы<input class="field" id="doc-ct-schedule" placeholder="Например: 09:00–18:00"></label>
+ <label>Продолжительность работ<input class="field" id="doc-ct-duration" value="${esc([draft.request?.start,draft.request?.end].filter(Boolean).join(' — '))}"></label>
+ <label>Характер работ<input class="field" id="doc-ct-work" value="${esc(draft.order?.name||draft.request?.equipmentType||'')}"></label>
+ <label>Условия оплаты<input class="field" id="doc-ct-payment" value="100% предварительная оплата"></label>
+ <label>Дополнительные условия<input class="field" id="doc-ct-extra" value="Не предусмотрены"></label>
+ </div><p class="muted small">Поля заявки проверяются перед выпуском. Незаполненный договор не будет создан.</p></fieldset>`:'';
+   modal(title+(draft.order?' · '+draft.order.number:''),`<div id="doc-rq"></div>${contractInputs}
    ${withLines?`<div class="doc-lines-head"><b>Что выставляем</b>${plan.length&&actual.length?`<div class="seg"><button type="button" data-src="plan"${source==='plan'?' class="on"':''}>По плану (${plan.length})</button><button type="button" data-src="actual"${source==='actual'?' class="on"':''}>По сменам (${actual.length})</button></div>`:`<span class="muted small">${source==='actual'?'по отработанным сменам':plan.length?'по технике сделки':'впишите услугу и цену'}</span>`}</div>
    <div class="table-wrap"><table class="table doc-lines"><thead><tr><th>Наименование</th><th style="width:90px">Кол-во</th><th style="width:120px">Ед.</th><th style="width:130px">Цена, ₽</th><th style="width:120px" class="num">Сумма</th><th style="width:34px"></th></tr></thead><tbody id="doc-lines"></tbody></table></div>
    <div class="actions spread"><button type="button" class="btn btn-light btn-sm" id="doc-add-line">+ Строка</button><div class="doc-total" id="doc-total"></div></div>`:`<p class="muted">${draft.order?'Договор на оказание услуг спецтехники с экипажем: стороны, условия оплаты и приёмки, реквизиты — всё заполнится само.':'Рамочный договор с компанией — сделки можно привязать потом.'}</p>`}
@@ -46,10 +56,11 @@ async function startDocument(orderId,type,forcedSource,opts={}){
    if(rq.dirty())await rq.save(draft.client.id);
    const fx=document.getElementById('doc-fax');const vat=withLines?Number(val('doc-vat')):Number(entity.vatRate??22);
    const input={type,orderId,clientId:opts.clientId||'',facsimile:fx?fx.checked:true,legalEntityId:val('doc-entity'),templateId:tpls.length?val('doc-template'):'',source,vatRate:vat,vatIncluded:withLines?val('doc-vat-included')==='yes':true};
-   if(withLines){readLines();const bad=lines.findIndex(l=>!String(l.description).trim()||!(Number(l.quantity)>0)||l.rate===''||!(Number(l.rate)>=0));if(bad>=0)throw new Error(`Строка ${bad+1}: заполните наименование, количество и цену`);input.items=lines.map(l=>({...l,quantity:Number(l.quantity),rate:Number(l.rate)}))}
+   if(type==='contract'&&orderId){input.contractDetails={startDateTime:val('doc-ct-start'),address:val('doc-ct-address'),contact:val('doc-ct-contact'),workSchedule:val('doc-ct-schedule'),duration:val('doc-ct-duration'),workType:val('doc-ct-work'),paymentTerms:val('doc-ct-payment'),extraTerms:val('doc-ct-extra')}}
+    if(withLines){readLines();const bad=lines.findIndex(l=>!String(l.description).trim()||!(Number(l.quantity)>0)||l.rate===''||!(Number(l.rate)>=0));if(bad>=0)throw new Error(`Строка ${bad+1}: заполните наименование, количество и цену`);input.items=lines.map(l=>({...l,quantity:Number(l.quantity),rate:Number(l.rate)}))}
    const doc=await api('/api/documents/issue',{method:'POST',body:JSON.stringify(input)});downloadDocument(doc.id);if(doc.templateId&&doc.file&&doc.file.ext!=='docx')setTimeout(()=>downloadDocument(doc.id,'docx'),600);toast(title+' '+doc.number+' готов — скачивается PDF')
   },'Выпустить и скачать PDF');
-  const rq=requisitesBlock(document.getElementById('doc-rq'),draft.client||{},{title:'Заказчик'});
+  const rq=requisitesBlock(document.getElementById('doc-rq'),draft.client||{},{title:'Заказчик',open:type==='contract',showBank:type==='contract'});
   const U=(typeof docUnits!=='undefined'?docUnits:[['shift','Смена'],['hour','Час']]);
   const readLines=()=>{document.querySelectorAll('#doc-lines tr').forEach((tr,i)=>{const l=lines[i];if(!l)return;l.description=tr.querySelector('[data-l="description"]').value;l.quantity=tr.querySelector('[data-l="quantity"]').value;l.unit=tr.querySelector('[data-l="unit"]').value;l.rate=tr.querySelector('[data-l="rate"]').value})};
   const total=()=>{readLines();let sum=0;document.querySelectorAll('#doc-lines tr').forEach((tr,i)=>{const l=lines[i],v=(Number(l.quantity)||0)*(Number(l.rate)||0);sum+=v;tr.querySelector('.doc-sum').textContent=money(v)});const t=document.getElementById('doc-total');if(t)t.innerHTML=`Итого: <b>${money(sum)}</b>`};
