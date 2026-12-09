@@ -33,19 +33,20 @@ async function startDocument(orderId,type,forcedSource,opts={}){
   const entity=entities[0],withLines=['invoice','contract_invoice'].includes(type)||(type==='contract'&&!!orderId);
   const [tpls,draft]=await Promise.all([api('/api/templates?type='+type).catch(()=>[]),api('/api/documents/preview',{method:'POST',body:JSON.stringify({type,orderId,clientId:opts.clientId||'',legalEntityId:entity.id,draft:true,source:'plan'})})]);
   const tplDefault=(tpls.find(t=>t.isDefault)||{}).id||'';
-  const plan=draft.planItems||[],actual=draft.actualItems||[];let source=forcedSource||(actual.length?'actual':'plan');
+  const plan=draft.planItems||[],actual=draft.actualItems||[];let source=forcedSource||(type==='contract'?'plan':actual.length?'actual':'plan');
   const fromRequest=()=>[{description:'Услуги спецтехники с экипажем: '+(draft.request?.equipmentType||'техника'),quantity:1,unit:'shift',rate:''}];
   let lines=(source==='actual'?actual:plan).map(i=>({description:i.description,quantity:i.quantity,unit:i.unit,rate:i.rate,sourceType:i.sourceType,sourceId:i.sourceId}));if(withLines&&!lines.length)lines=fromRequest();
   const title=type==='contract_invoice'?'Договор-счёт':type==='invoice'?'Счёт на оплату':'Договор';
-  const contractInputs=type==='contract'&&orderId?`<fieldset class="doc-contract-extra"><legend><b>Данные для заполненной заявки и приложений к договору</b></legend><div class="form-grid">
- <label>Дата и время начала работ<input class="field" id="doc-ct-start" type="datetime-local"></label>
- <label>Адрес объекта<input class="field" id="doc-ct-address" value="${esc(draft.request?.address||draft.order?.address||'')}"></label>
- <label>Контактное лицо, телефон<input class="field" id="doc-ct-contact" value="${esc([draft.client?.contact,draft.client?.phone].filter(Boolean).join(', '))}"></label>
- <label>Режим работы<input class="field" id="doc-ct-schedule" placeholder="Например: 09:00–18:00"></label>
- <label>Продолжительность работ<input class="field" id="doc-ct-duration" value="${esc([draft.request?.start,draft.request?.end].filter(Boolean).join(' — '))}"></label>
- <label>Характер работ<input class="field" id="doc-ct-work" value="${esc(draft.order?.name||draft.request?.equipmentType||'')}"></label>
- <label>Условия оплаты<input class="field" id="doc-ct-payment" value="100% предварительная оплата"></label>
- <label>Дополнительные условия<input class="field" id="doc-ct-extra" value="Не предусмотрены"></label>
+  const saved=draft.contractDetails||{};
+   const contractInputs=type==='contract'&&orderId?`<fieldset class="doc-contract-extra"><legend><b>Данные для заполненной заявки и приложений к договору</b></legend><div class="form-grid">
+ <label>Дата и время начала работ<input class="field" id="doc-ct-start" type="datetime-local" value="${esc(saved.startDateTime||(String(draft.request?.start||'').includes('T')?draft.request.start.slice(0,16):''))}"></label>
+ <label>Адрес объекта<input class="field" id="doc-ct-address" value="${esc(saved.address||draft.request?.address||draft.order?.address||'')}"></label>
+ <label>Контактное лицо, телефон<input class="field" id="doc-ct-contact" value="${esc(saved.contact||[draft.client?.contact,draft.client?.phone].filter(Boolean).join(', '))}"></label>
+ <label>Режим работы<input class="field" id="doc-ct-schedule" placeholder="Например: 09:00–18:00" value="${esc(saved.workSchedule||'')}"></label>
+ <label>Продолжительность работ<input class="field" id="doc-ct-duration" value="${esc(saved.duration||[draft.request?.start,draft.request?.end].filter(Boolean).join(' — '))}"></label>
+ <label>Характер работ<input class="field" id="doc-ct-work" value="${esc(saved.workType||draft.order?.name||draft.request?.equipmentType||'')}"></label>
+ <label>Условия оплаты<input class="field" id="doc-ct-payment" value="${esc(saved.paymentTerms||'100% предварительная оплата')}"></label>
+ <label>Дополнительные условия<input class="field" id="doc-ct-extra" value="${esc(saved.extraTerms||'Не предусмотрены')}"></label>
  </div><p class="muted small">Поля заявки проверяются перед выпуском. Незаполненный договор не будет создан.</p></fieldset>`:'';
    modal(title+(draft.order?' · '+draft.order.number:''),`<div id="doc-rq"></div>${contractInputs}
    ${withLines?`<div class="doc-lines-head"><b>Что выставляем</b>${plan.length&&actual.length?`<div class="seg"><button type="button" data-src="plan"${source==='plan'?' class="on"':''}>По плану (${plan.length})</button><button type="button" data-src="actual"${source==='actual'?' class="on"':''}>По сменам (${actual.length})</button></div>`:`<span class="muted small">${source==='actual'?'по отработанным сменам':plan.length?'по технике сделки':'впишите услугу и цену'}</span>`}</div>
@@ -100,7 +101,26 @@ function clientDocument(clientId,type,deals){
  modal(docTypeLabel(type)+' для компании',`<p class="muted">${type==='contract'?'Рамочный договор заключается с компанией один раз — потом к нему привязываются сделки. Или выберите сделку, чтобы техника и сроки попали в договор.':'Выберите сделку — из неё возьмутся техника, количество и ставки.'}</p>${select('cd-deal',type==='contract'?'Договор':'Сделка',opts,opts[0][0],true)}`,
   ()=>{const v=val('cd-deal'),deal=v&&v!=='none'?v:null;setTimeout(()=>startDocument(deal,type,undefined,deal?{}:{clientId}),0)},'Далее');
 }
+
+async function quickContract(orderId){
+ try{
+  const [entities,templates]=await Promise.all([api('/api/documents/legal-entities'),api('/api/templates?type=contract').catch(()=>[])]);
+  const prelim=await api('/api/documents/preview',{method:'POST',body:JSON.stringify({type:'contract',orderId,draft:true})});
+  const entity=entities.find(e=>e.id===prelim.order?.legalEntityId)||entities[0];
+  if(!entity)throw new Error('В CRM не заполнены реквизиты нашей организации');
+  if(prelim.contractMissing?.length){
+   toast('Для готового договора заполните: '+prelim.contractMissing.join('; '),true);
+   return startDocument(orderId,'contract','plan');
+  }
+  const input={type:'contract',orderId,legalEntityId:entity.id,templateId:templates.find(t=>t.isDefault)?.id||'',facsimile:true,source:'plan',vatRate:Number(entity.vatRate??22),vatIncluded:true};
+  const doc=await api('/api/documents/issue',{method:'POST',body:JSON.stringify(input)});
+  if(!doc.file)throw new Error(doc.fileError||'Договор не сформирован');
+  downloadDocument(doc.id);
+  toast('Готовый договор '+doc.number+' сформирован');
+ }catch(e){toast(e.message,true)}
+}
+
 async function mountDocumentsPanel(p,kind,id,extra={}){
- try{const d=await api('/api/documents/summary?kind='+encodeURIComponent(kind)+'&id='+encodeURIComponent(id)),panel=document.createElement('section');panel.className='ws-panel documents-panel';panel.innerHTML=`<div class="chat-heading"><h3>Документы</h3><span class="badge">${d.count} всего</span></div><div class="doc-metrics"><div><span>Договоры</span><b>${d.contracts}</b></div><div><span>Счета</span><b>${d.invoices}</b></div><div><span>Не оплачено</span><b>${money(d.unpaid)}</b></div></div>${kind==='orders'?`<div class="actions"><button class="btn btn-dark btn-sm" data-new-invoice>Счёт на оплату</button><button class="btn btn-primary btn-sm" data-new-contract-invoice>Договор-счёт</button><button class="btn btn-light btn-sm" data-new-contract>Договор</button>${can('accounting','edit')&&typeof openDealUpd==='function'?'<button class="btn btn-light btn-sm" data-new-upd>УПД по сделке</button>':''}</div>`:kind==='clients'&&can('documents','own')?`<div class="actions"><button class="btn btn-dark btn-sm" data-client-doc="invoice">Счёт на оплату</button><button class="btn btn-primary btn-sm" data-client-doc="contract_invoice">Договор-счёт</button><button class="btn btn-light btn-sm" data-client-doc="contract">Договор</button></div>`:''}<div class="doc-recent">${d.recent.map(x=>`<a href="/api/documents/${encodeURIComponent(x.id)}/file" download><span><b>${esc(x.number)}</b><small>${esc(docTypeLabel(x.type))} · ${esc(x.date)}</small></span><strong>${['invoice','contract_invoice'].includes(x.type)?money(x.totalGross):docStatusLabel(x.status)}</strong></a>`).join('')||'<p class="muted">Документов пока нет</p>'}</div>`;p.querySelector('.ws-board').append(panel);panel.querySelector('[data-new-invoice]')?.addEventListener('click',()=>startDocument(id,'invoice'));panel.querySelector('[data-new-contract-invoice]')?.addEventListener('click',()=>startDocument(id,'contract_invoice'));panel.querySelector('[data-new-actual]')?.addEventListener('click',()=>startDocument(id,'invoice','actual'));panel.querySelector('[data-new-contract]')?.addEventListener('click',()=>startDocument(id,'contract'));panel.querySelector('[data-new-upd]')?.addEventListener('click',()=>openDealUpd(id));panel.querySelector('[data-new-bundle]')?.addEventListener('click',()=>startBundle(id));panel.querySelectorAll('[data-client-doc]').forEach(b=>b.addEventListener('click',()=>clientDocument(id,b.dataset.clientDoc,extra.deals||[])))
+ try{const d=await api('/api/documents/summary?kind='+encodeURIComponent(kind)+'&id='+encodeURIComponent(id)),panel=document.createElement('section');panel.className='ws-panel documents-panel';panel.innerHTML=`<div class="chat-heading"><h3>Документы</h3><span class="badge">${d.count} всего</span></div><div class="doc-metrics"><div><span>Договоры</span><b>${d.contracts}</b></div><div><span>Счета</span><b>${d.invoices}</b></div><div><span>Не оплачено</span><b>${money(d.unpaid)}</b></div></div>${kind==='orders'?`<div class="actions"><button class="btn btn-dark btn-sm" data-new-invoice>Счёт на оплату</button><button class="btn btn-primary btn-sm" data-new-contract-invoice>Договор-счёт</button><button class="btn btn-primary btn-sm" data-new-contract>Сформировать договор · 1 клик</button>${can('accounting','edit')&&typeof openDealUpd==='function'?'<button class="btn btn-light btn-sm" data-new-upd>УПД по сделке</button>':''}</div>`:kind==='clients'&&can('documents','own')?`<div class="actions"><button class="btn btn-dark btn-sm" data-client-doc="invoice">Счёт на оплату</button><button class="btn btn-primary btn-sm" data-client-doc="contract_invoice">Договор-счёт</button><button class="btn btn-light btn-sm" data-client-doc="contract">Договор</button></div>`:''}<div class="doc-recent">${d.recent.map(x=>`<a href="/api/documents/${encodeURIComponent(x.id)}/file" download><span><b>${esc(x.number)}</b><small>${esc(docTypeLabel(x.type))} · ${esc(x.date)}</small></span><strong>${['invoice','contract_invoice'].includes(x.type)?money(x.totalGross):docStatusLabel(x.status)}</strong></a>`).join('')||'<p class="muted">Документов пока нет</p>'}</div>`;p.querySelector('.ws-board').append(panel);panel.querySelector('[data-new-invoice]')?.addEventListener('click',()=>startDocument(id,'invoice'));panel.querySelector('[data-new-contract-invoice]')?.addEventListener('click',()=>startDocument(id,'contract_invoice'));panel.querySelector('[data-new-actual]')?.addEventListener('click',()=>startDocument(id,'invoice','actual'));panel.querySelector('[data-new-contract]')?.addEventListener('click',()=>quickContract(id));panel.querySelector('[data-new-upd]')?.addEventListener('click',()=>openDealUpd(id));panel.querySelector('[data-new-bundle]')?.addEventListener('click',()=>startBundle(id));panel.querySelectorAll('[data-client-doc]').forEach(b=>b.addEventListener('click',()=>clientDocument(id,b.dataset.clientDoc,extra.deals||[])))
  }catch(e){console.warn('Documents panel:',e.message)}
 }
