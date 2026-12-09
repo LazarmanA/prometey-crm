@@ -227,9 +227,10 @@ async function accTochka(box,sum){
   '<form class="toolbar-row" id="tochka-filter"><label>С <input class="field" name="from" type="date" value="'+month+'"></label><label>По <input class="field" name="to" type="date" value="'+today+'"></label>'+
   '<label>Счёт <select class="field" name="account"><option value="">Основной рублёвый</option></select></label>'+
   '<button class="btn btn-light" type="submit"'+(!status.configured||status.expired?' disabled':'')+'>Проверить банк</button></form>'+
-  '<div id="tochka-result"></div></div>';
+  '<div style="padding:8px 0" class="small"><label><input id="tochka-auto" type="checkbox"'+(status.auto?.enabled?' checked':'')+(edit?'':' disabled')+'> Автоматически разносить однозначно определённые приходы каждые 5 минут</label></div>'+'<p class="muted small">'+(status.auto?.lastAt?'Последняя сверка: '+esc(status.auto.lastAt.slice(0,19))+' · учтено: '+status.auto.lastCreated+' · требуется проверка: '+status.auto.lastReview:'Автоматическая сверка ещё не выполнялась')+(status.auto?.lastError?' · Ошибка: '+esc(status.auto.lastError):'')+'</p>'+'<div id="tochka-result"></div></div>';
  if(!status.configured||status.expired)return;
  const form=box.querySelector('#tochka-filter'),host=box.querySelector('#tochka-result');
+ box.querySelector('#tochka-auto')?.addEventListener('change',async e=>{const check=e.target;check.disabled=true;try{const result=await api('/api/accounting/tochka/config',{method:'POST',body:JSON.stringify({enabled:check.checked})});toast(result.enabled?'Автоматическое разнесение включено':'Автоматическое разнесение выключено')}catch(err){check.checked=!check.checked;toast(err.message,true)}finally{check.disabled=false}});
  let accounts=[],last=null;
  try{
   accounts=await api('/api/accounting/tochka/accounts');
@@ -247,17 +248,18 @@ async function accTochka(box,sum){
    const statusText=x=>x==='duplicate'?'✓ Учтено':x==='matched_invoice'?'К разнесению по счёту':x==='matched_order'?'К разнесению по сделке':'Требует проверки';
    const matched=r.matching?.matched||0,review=r.matching?.review||0,duplicate=r.matching?.duplicate||0;
    host.innerHTML='<p><b>Поступило: '+(r.rows||[]).length+' · '+rub2(r.total)+'</b> · к разнесению: '+matched+' · на проверке: '+review+' · уже учтено: '+duplicate+'</p>'+
-    (edit&&matched?'<button class="btn btn-primary" type="button" id="tochka-post">Разнести подтверждённые приходы по сделкам</button>':'')+
+    (edit&&(matched||review)?'<button class="btn btn-primary" type="button" id="tochka-post">Разнести приходы по сделкам</button>':'')+
     '<div class="table-wrap" style="margin-top:12px"><table class="table compact"><thead><tr><th>Дата</th><th>Плательщик / ИНН</th><th>Назначение</th><th>Сумма</th><th>Счёт / сделка</th><th>Учёт</th></tr></thead><tbody>'+
     (r.rows||[]).map(x=>{
      const m=x.reconcile||{};
      return '<tr><td>'+esc(ruD(x.date))+'</td><td>'+esc(x.payerName)+'<div class="muted small">'+esc(x.payerInn)+'</div></td><td>'+esc(x.purpose)+'</td><td class="num">'+rub2(x.amount)+'</td>'+
-      '<td>'+esc(m.document||m.order||'Не определена')+'</td><td><b>'+statusText(m.status)+'</b><div class="muted small">'+esc(m.reason||'')+'</div></td></tr>';
+      '<td>'+esc(m.document||m.order||'Не определена')+(edit&&m.candidates?.length?'<div class="small"><select class="field" data-match-ref="'+esc(m.bankRef)+'"><option value="">Выбрать сделку вручную</option>'+m.candidates.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.number+' · '+c.name)+'</option>').join('')+'</select></div>':'')+'</td><td><b>'+statusText(m.status)+'</b><div class="muted small">'+esc(m.reason||'')+'</div></td></tr>';
     }).join('')+'</tbody></table></div>'+(r.rows?.length?'':'<p class="muted">За период поступлений нет.</p>');
    host.querySelector('#tochka-post')?.addEventListener('click',async e=>{
     const btn=e.currentTarget;btn.disabled=true;btn.textContent='Сверяем и разносим…';
     try{
-     const posted=await api('/api/accounting/tochka/reconcile',{method:'POST',body:JSON.stringify(args())});
+     const manual=Object.fromEntries([...host.querySelectorAll('select[data-match-ref]')].filter(s=>s.value).map(s=>[s.dataset.matchRef,s.value]));
+     const posted=await api('/api/accounting/tochka/reconcile',{method:'POST',body:JSON.stringify({...args(),manual})});
      if(posted.state==='ready'){toast('Банк Точка: разнесено '+posted.created+' поступлений на '+rub2(posted.total)+'. На проверке: '+posted.review);await run()}
      else{toast('Выписка ещё формируется — нажмите «Проверить банк» повторно',true);await run()}
     }catch(err){toast(err.message,true);btn.disabled=false;btn.textContent='Разнести подтверждённые приходы по сделкам'}
