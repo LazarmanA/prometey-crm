@@ -39,6 +39,19 @@ const statement={accountId,status:'Ready',Transaction:[
  const expired=createTochka({env:{TOCHKA_JWT:['h',Buffer.from(JSON.stringify({exp:1})).toString('base64url'),'s'].join('.')}});
  assert.equal(expired.status().expired,true);
  const denied=createTochka({env:{TOCHKA_JWT:jwt},fetcher:async()=>({ok:false,status:403})});
- await assert.rejects(denied.accounts(),/ReadStatements/);
+ await assert.rejects(denied.accounts(),/ReadAccountsBasic/);
+ // ReadStatements-only key: works from the CRM's own verified Tochka account without ReadAccounts.
+ let stmtCalls=0;
+ const readOnly=createTochka({env:{TOCHKA_JWT:jwt},now:()=>Date.parse('2026-12-09'),fetcher:async(url,opt)=>{
+  if(url.endsWith('/accounts'))throw new Error('Forbidden account listing: should never be called');
+  if(url.endsWith('/statements')&&opt.method==='POST')return {ok:true,json:async()=>({Data:{Statement:{statementId:'ready1'}}})};
+  if(url.endsWith('/statements/ready1')){stmtCalls++;return {ok:true,json:async()=>({Data:{Statement:[statement]}})}}
+  throw Error('Unexpected '+url);
+ }});
+ const withKnown=await readOnly.incoming({from:'2026-12-01',to:'2026-12-09',fallbackAccounts:[accountId],clientIndex:[{id:'cl1',name:'Клиент',inn:'7700000000'}]});
+ assert.equal(withKnown.state,'ready');assert.equal(withKnown.total,13500.50);assert.equal(stmtCalls,1);
+ const ambiguous=await readOnly.incoming({from:'2026-12-01',to:'2026-12-09',fallbackAccounts:[accountId],clientIndex:[{id:'cl1',name:'A',inn:'7700000000'},{id:'cl2',name:'B',inn:'7700000000'}]});
+ assert.equal(ambiguous.rows.find(x=>x.id==='A').matchStatus,'ambiguous');
+ assert.equal(ambiguous.rows.find(x=>x.id==='A').client,null);
  console.log('OK: Tochka read-only API verified with mocked responses');
 })().catch(e=>{console.error(e);process.exitCode=1});
