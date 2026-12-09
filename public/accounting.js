@@ -21,13 +21,13 @@ const accRun=async(fn,btn)=>{if(btn)btn.disabled=true;try{return await fn()}catc
 
 async function accountingPage(p){
  const sum=await api('/api/accounting/summary');const edit=sum.canEdit;
- const tabs=[['overview','Обзор'],['registry','Заказы'],['work','Проверка работ'],['real','Реализации и ЭДО'],['supshifts','Смены поставщиков'],['purchases','Поступления'],['cash','Деньги'],['debts','Взаиморасчёты'],['suppliers','Поставщики'],['pnl','Доходы и расходы'],['sales','Продажи и НДС'],['clients','Контрагенты'],['signers','Подписи и образцы']];if(accTab==='pay')accTab='cash';
+ const tabs=[['overview','Обзор'],['registry','Заказы'],['work','Проверка работ'],['real','Реализации и ЭДО'],['supshifts','Смены поставщиков'],['purchases','Поступления'],['cash','Деньги'],['tochka','Банк · поступления'],['debts','Взаиморасчёты'],['suppliers','Поставщики'],['pnl','Доходы и расходы'],['sales','Продажи и НДС'],['clients','Контрагенты'],['signers','Подписи и образцы']];if(accTab==='pay')accTab='cash';
  p.innerHTML=`<div class="page-head"><div><h1>Бухгалтерия</h1><p>Заказы и смены → реализации заказчикам и документы подрядчиков → деньги: поступления и расходы.</p></div><div class="actions">${edit?'<button class="btn btn-primary" id="acc-new-real">Создать реализацию</button>':''}</div></div>
  <div class="tabs-row"><div class="segmented">${tabs.map(([v,t])=>`<button data-acc-tab="${v}" class="${accTab===v?'active':''}">${t}${v==='work'&&sum.work.unchecked?` · ${sum.work.unchecked}`:''}</button>`).join('')}</div></div><div id="acc-body"><div class="muted">Загрузка…</div></div>`;
  p.querySelectorAll('[data-acc-tab]').forEach(b=>b.onclick=()=>{accTab=b.dataset.accTab;renderPage()});
  p.querySelector('#acc-new-real')?.addEventListener('click',()=>realizationEditor({}));
  const body=p.querySelector('#acc-body');
- const views={overview:accOverview,registry:accRegistry,work:accWork,real:accRealizations,supshifts:accSupShifts,purchases:accPurchases,cash:accCash,pay:accCash,debts:accDebts,suppliers:accSuppliers,pnl:accPnl,sales:accSales,clients:accClients,signers:accSigners};
+ const views={overview:accOverview,registry:accRegistry,work:accWork,real:accRealizations,supshifts:accSupShifts,purchases:accPurchases,cash:accCash,pay:accCash,tochka:accTochka,debts:accDebts,suppliers:accSuppliers,pnl:accPnl,sales:accSales,clients:accClients,signers:accSigners};
  await views[accTab](body,sum);
 }
 async function accOverview(box,sum){
@@ -213,4 +213,41 @@ async function accSigners(box){
  box.querySelectorAll('.upd-tpl').forEach(row=>{const id=row.dataset.tpl;
   row.querySelector('[data-tpl-default]')?.addEventListener('click',async()=>{try{await api('/api/templates/'+id,{method:'PATCH',body:JSON.stringify({isDefault:true})});renderPage()}catch(e){toast(e.message,true)}});
   row.querySelector('[data-tpl-del]')?.addEventListener('click',async e=>{const b=e.currentTarget;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Точно удалить?';return}try{await api('/api/templates/'+id,{method:'DELETE'});toast('Образец удалён');renderPage()}catch(err){toast(err.message,true)}})});
+}
+
+
+// Банковские поступления: только просмотр. Никаких автоматических записей оплат.
+async function accTochka(box){
+ const status=await api('/api/accounting/tochka/status');
+ const today=localDate(),month=today.slice(0,8)+'01';
+ box.innerHTML='<div class="panel"><div class="panel-head"><h3>Точка · входящие платежи</h3></div>'+
+  '<p class="muted small">Показываются только проведённые банком поступления (Credit / Booked). Просмотр не изменяет платежи в CRM.</p>'+
+  (!status.configured?'<p class="warn-text">Подключение не настроено: на сервере отсутствует TOCHKA_JWT. Токен нельзя хранить в браузере или загружать в GitHub.</p>':'')+
+  (status.expired?'<p class="warn-text">Срок действия JWT Точки истёк. Нужен новый ключ с доступом ReadStatements.</p>':'')+
+  '<form class="toolbar-row" id="tochka-filter"><label>С <input class="field" name="from" type="date" value="'+month+'"></label><label>По <input class="field" name="to" type="date" value="'+today+'"></label>'+
+  '<label>Счёт <select class="field" name="account"><option value="">Основной рублёвый</option></select></label>'+
+  '<button class="btn btn-primary" type="submit"'+(!status.configured||status.expired?' disabled':'')+'>Получить поступления</button></form><div id="tochka-result"></div></div>';
+ if(!status.configured||status.expired)return;
+ const form=box.querySelector('#tochka-filter'),host=box.querySelector('#tochka-result');
+ let accounts=[];
+ try{
+  accounts=await api('/api/accounting/tochka/accounts');
+  form.elements.account.innerHTML=accounts.map(a=>'<option value="'+esc(a.accountId)+'">'+esc(a.masked)+' · '+esc(a.currency)+' · '+esc(a.status)+'</option>').join('');
+  if(!accounts.length)host.textContent='У ключа нет доступных счетов.';
+ }catch(e){host.textContent='Не удалось получить счета Точки: '+e.message;return}
+ const run=async()=>{
+  host.textContent='Запрашиваем выписку Точки…';
+  try{
+   const q=new URLSearchParams({from:form.elements.from.value,to:form.elements.to.value,accountId:form.elements.account.value});
+   const r=await api('/api/accounting/tochka/incomings?'+q);
+   if(r.state==='processing'){host.innerHTML='<p class="muted">Банк ещё формирует выписку. Нажмите «Получить поступления» повторно.</p>';return}
+   if(r.state!=='ready'){host.textContent='Нет доступной выписки: '+r.state;return}
+   host.innerHTML='<p><b>Всего поступлений: '+(r.rows||[]).length+' · '+rub2(r.total)+'</b></p>'+
+     '<div class="table-wrap"><table class="table compact"><thead><tr><th>Дата</th><th>Плательщик</th><th>ИНН</th><th>Назначение</th><th>Сумма</th><th>Клиент CRM</th></tr></thead><tbody>'+
+     (r.rows||[]).map(x=>'<tr><td>'+esc(ruD(x.date))+'</td><td>'+esc(x.payerName)+'</td><td>'+esc(x.payerInn)+'</td><td>'+esc(x.purpose)+'</td><td class="num">'+rub2(x.amount)+'</td><td>'+esc(x.client?.name||'Не сопоставлен')+'</td></tr>').join('')+
+     '</tbody></table></div>'+(r.rows?.length?'':'<p class="muted">За период поступлений нет.</p>');
+  }catch(e){host.textContent='Ошибка банка: '+e.message}
+ };
+ form.onsubmit=e=>{e.preventDefault();run()};
+ await run();
 }
