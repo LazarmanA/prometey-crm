@@ -9,7 +9,7 @@ function reqMissing(c,contract=false){
  if(!v('name'))missing.push('Название заказчика');
  if(!/^\d{10}(\d{2})?$/.test(digits('inn')))missing.push('ИНН (10 или 12 цифр)');
  if(digits('inn').length===10&&!/^\d{9}$/.test(digits('kpp')))missing.push('КПП (9 цифр)');
- if(!v('legalAddress'))missing.push('Юридический адрес');
+ if(!v('legalAddress')||v('legalAddress')==='—')missing.push('Юридический адрес');
  if(contract){
   for(const [k,label] of [['phone','Телефон заказчика'],['signatoryName','ФИО подписанта'],['signatoryPosition','Должность подписанта'],['signatoryBasis','Основание полномочий'],['bankName','Наименование банка']])if(!v(k))missing.push(label);
   for(const [k,label,len] of [['bankAccount','Расчётный счёт',20],['bik','БИК',9],['correspondentAccount','Корреспондентский счёт',20]])if(digits(k).length!==len)missing.push(label+' ('+len+' цифр)');
@@ -38,8 +38,10 @@ function requisitesBlock(host,client={},{title='Заказчик',open=null,allo
    find.disabled=true;find.textContent='Ищу…';try{const r=await api('/api/company/lookup',{method:'POST',body:JSON.stringify({kind:'inn',query:inn})});
     if(String(st.inn||'').replace(/\D/g,'')!==inn){toast('ИНН изменился во время поиска. Нажмите «Найти» повторно.',true);return}
     Object.assign(st,{name:r.shortName||r.name||st.name,fullName:r.name||st.fullName||'',kpp:r.kpp||st.kpp||'',legalAddress:r.address||st.legalAddress,ogrn:r.ogrn||st.ogrn||'',signatoryName:r.signatoryName||st.signatoryName||'',signatoryPosition:r.signatoryPosition||st.signatoryPosition||'',phone:st.phone||r.phone||'',email:st.email||r.email||''});
-    dirty=true;draw();toast('Найдено в реестре: '+st.name+'. Банковские реквизиты и телефон проверьте отдельно.')}
-   catch(e){find.disabled=false;find.textContent='Найти по ИНН';const m=host.querySelector('.rq-msg');if(m){m.textContent='Поиск по ИНН: '+e.message+'. Введённые вами реквизиты сохранены в форме. Вы можете заполнить их вручную.';m.classList.add('warn-text')}}};
+    dirty=true;draw();
+    const m=host.querySelector('.rq-msg');if(r.source==='crm'&&m){m.textContent='Данные взяты из карточки компании в CRM (не проверены по ЕГРЮЛ). Для актуального поиска руководитель должен подключить ключ DaData в настройках.';m.classList.add('warn-text')}
+    toast((r.source==='crm'?'Найдено в CRM: ':'Найдено в реестре: ')+st.name+'. Банковские реквизиты и телефон проверьте отдельно.')}
+   catch(e){find.disabled=false;find.textContent='Найти по ИНН';const m=host.querySelector('.rq-msg');if(m){m.textContent='Поиск по ИНН: '+e.message+' Введённые вами реквизиты в форме сохранены.';m.classList.add('warn-text')}}};
  };
  draw();
  return {get:()=>({...st,inn:String(st.inn||'').replace(/\D/g,''),kpp:String(st.kpp||'').replace(/\D/g,'')}),complete:()=>reqComplete(st,showBank),missing:()=>reqMissing(st,showBank),dirty:()=>dirty,expand:()=>{expanded=true;draw()},
