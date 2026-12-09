@@ -19,7 +19,7 @@ assert(!cited('Оплата по счёту СЧ-2026-0000011',invoice.number));
 assert.equal(match(d,tx('a',10000,'Счет СЧ-2026-000001')).status,'matched_invoice');
 assert.equal(match(d,tx('a',10000,'Счет СЧ-2026-000001')).orderId,'o1');
 assert.equal(match(d,tx('b',9000,'Счёт СЧ-2026-000002')).orderId,'o2');
-assert.equal(match(d,tx('e',9000,'Оплата PR-1049')).status,'matched_order');
+assert.equal(match(d,tx('e',9000,'Оплата PR-1049')).status,'matched_invoice','one outstanding invoice can be identified by deal');
 assert.equal(match(d,tx('c',9000,'Оплата услуг')).status,'review');
 assert.equal(match(d,tx('d',9000,'Оплата СЧ-2026-000001','7700000001')).status,'review');
 assert.equal(match(d,tx('f',9000,'Оплата СЧ-2026-000001', '7700000002')).status,'review');
