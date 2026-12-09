@@ -28,6 +28,8 @@ jobs:
           node --check public/documents.js
           node --check public/requisites.js
           node --check public/accounting.js
+      - name: INN lookup, cached fallback and mandatory customer requisites
+        run: node tests/inn-lookup-requisites-test.js
       - name: Tochka API mock
         run: node tests/tochka-test.js
       - name: Contract document QA
