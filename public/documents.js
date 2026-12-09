@@ -92,14 +92,48 @@ async function startBundle(orderId){
 }
 function downloadDocument(id,format){const a=document.createElement('a');a.href='/api/documents/'+encodeURIComponent(id)+'/file'+(format?'?format='+format:'');a.download='';document.body.appendChild(a);a.click();a.remove()}
 
-// Документ из карточки компании: счёт и договор-счёт — по одной из её сделок, договор — можно рамочный, без сделки.
-function clientDocument(clientId,type,deals){
- const open=deals.filter(o=>!o.archivedAt);
- if(type!=='contract'&&!open.length)return toast('У компании нет сделок — счёт выставляется по сделке. Создайте сделку, и в ней появится техника и суммы.',true);
- if(type!=='contract'&&open.length===1)return startDocument(open[0].id,type);
- const opts=[...(type==='contract'?[['none','Рамочный договор — без сделки']]:[]),...open.map(o=>[o.id,[...new Set([o.number,o.name].filter(Boolean))].join(' · ')])];
- modal(docTypeLabel(type)+' для компании',`<p class="muted">${type==='contract'?'Рамочный договор заключается с компанией один раз — потом к нему привязываются сделки. Или выберите сделку, чтобы техника и сроки попали в договор.':'Выберите сделку — из неё возьмутся техника, количество и ставки.'}</p>${select('cd-deal',type==='contract'?'Договор':'Сделка',opts,opts[0][0],true)}`,
-  ()=>{const v=val('cd-deal'),deal=v&&v!=='none'?v:null;setTimeout(()=>startDocument(deal,type,undefined,deal?{}:{clientId}),0)},'Далее');
+// Из раздела «Компании» договор доступен независимо от наличия сделки.
+// Рамочный договор не требует техники; договор по сделке включает заявку и цены.
+function clientDocument(clientId,type,deals=[]){
+ const open=deals.filter(o=>!o.archivedAt&&o.status!=='cancelled');
+ if(type!=='contract'){
+  if(!open.length)return toast('У компании нет действующих сделок — счёт выставляется по сделке. Создайте сделку.',true);
+  if(open.length===1)return startDocument(open[0].id,type);
+ }
+ if(type==='contract'&&!open.length)return quickCompanyContract(clientId,null);
+ const opts=[...(type==='contract'?[['none','Рамочный договор — без сделки']]:[]),
+  ...open.map(o=>[o.id,[...new Set([o.number,o.name].filter(Boolean))].join(' · ')])];
+ modal(docTypeLabel(type)+' для компании',
+  '<p class="muted">'+(type==='contract'
+   ?'Рамочный договор не требует сделки. Выберите сделку, если в договор нужно включить технику, тарифы и заявку.'
+   :'Выберите сделку — из неё будут взяты техника, количество и ставки.')+'</p>'+
+   select('cd-deal',type==='contract'?'Вариант договора':'Сделка',opts,opts[0][0],true),
+  ()=>{const v=val('cd-deal'),deal=v&&v!=='none'?v:null;
+   setTimeout(()=>type==='contract'?quickCompanyContract(clientId,deal):startDocument(deal,type),0);
+  },'Сформировать');
+}
+async function quickCompanyContract(clientId,orderId=null){
+ try{
+  const entities=await api('/api/documents/legal-entities');
+  if(!entities.length)throw new Error('Руководитель должен заполнить реквизиты нашей организации');
+  const draftInput={type:'contract',legalEntityId:entities[0].id,draft:true,...(orderId?{orderId}:{clientId})};
+  let draft=await api('/api/documents/preview',{method:'POST',body:JSON.stringify(draftInput)});
+  const entity=entities.find(e=>e.id===draft.order?.legalEntityId)||entities[0];
+  if(entity.id!==draftInput.legalEntityId){
+   draft=await api('/api/documents/preview',{method:'POST',body:JSON.stringify({...draftInput,legalEntityId:entity.id})});
+  }
+  if(draft.contractMissing?.length){
+   toast('Для готового договора заполните: '+draft.contractMissing.join('; '),true);
+   return startDocument(orderId,'contract','plan',orderId?{}:{clientId});
+  }
+  const input={type:'contract',legalEntityId:entity.id,templateId:'',facsimile:true,source:'plan',
+   vatRate:Number(entity.vatRate??22),vatIncluded:true,...(orderId?{orderId}:{clientId})};
+  const doc=await api('/api/documents/issue',{method:'POST',body:JSON.stringify(input)});
+  if(!doc.file)throw new Error('Договор выпущен, но PDF не создан: '+(doc.fileError||'ошибка генерации'));
+  downloadDocument(doc.id);
+  toast('Готовый договор '+doc.number+' сформирован и скачан');
+  if(typeof renderPage==='function')renderPage();
+ }catch(e){toast(e.message,true)}
 }
 
 async function quickContract(orderId){
@@ -121,6 +155,6 @@ async function quickContract(orderId){
 }
 
 async function mountDocumentsPanel(p,kind,id,extra={}){
- try{const d=await api('/api/documents/summary?kind='+encodeURIComponent(kind)+'&id='+encodeURIComponent(id)),panel=document.createElement('section');panel.className='ws-panel documents-panel';panel.innerHTML=`<div class="chat-heading"><h3>Документы</h3><span class="badge">${d.count} всего</span></div><div class="doc-metrics"><div><span>Договоры</span><b>${d.contracts}</b></div><div><span>Счета</span><b>${d.invoices}</b></div><div><span>Не оплачено</span><b>${money(d.unpaid)}</b></div>${kind==='orders'?`<div><span>Поступило по сделке</span><b>${money(d.paid||0)}</b></div>`:''}</div>${kind==='orders'?`<div class="actions"><button class="btn btn-dark btn-sm" data-new-invoice>Счёт на оплату</button><button class="btn btn-primary btn-sm" data-new-contract-invoice>Договор-счёт</button><button class="btn btn-primary btn-sm" data-new-contract>Сформировать договор · 1 клик</button>${can('accounting','edit')&&typeof openDealUpd==='function'?'<button class="btn btn-light btn-sm" data-new-upd>УПД по сделке</button>':''}</div>`:kind==='clients'&&can('documents','own')?`<div class="actions"><button class="btn btn-dark btn-sm" data-client-doc="invoice">Счёт на оплату</button><button class="btn btn-primary btn-sm" data-client-doc="contract_invoice">Договор-счёт</button><button class="btn btn-light btn-sm" data-client-doc="contract">Договор</button></div>`:''}<div class="doc-recent">${kind==='orders'&&d.receipts?.length?`<div class="doc-receipts"><b>Поступления по сделке</b>${d.receipts.map(x=>`<div class="small" style="padding:5px 0">✓ ${esc(x.date)} · <b>${money(x.amount)}</b> · ${esc(x.source==='tochka'?'Точка / банк':x.source==='bank'?'Выписка':'Внесено вручную')}${x.documentId?' · по счёту':''}</div>`).join('')}</div>`:''}${d.recent.map(x=>`<a href="/api/documents/${encodeURIComponent(x.id)}/file" download><span><b>${esc(x.number)}</b><small>${esc(docTypeLabel(x.type))} · ${esc(x.date)}</small></span><strong>${['invoice','contract_invoice'].includes(x.type)?money(x.totalGross):docStatusLabel(x.status)}</strong></a>`).join('')||'<p class="muted">Документов пока нет</p>'}</div>`;p.querySelector('.ws-board').append(panel);panel.querySelector('[data-new-invoice]')?.addEventListener('click',()=>startDocument(id,'invoice'));panel.querySelector('[data-new-contract-invoice]')?.addEventListener('click',()=>startDocument(id,'contract_invoice'));panel.querySelector('[data-new-actual]')?.addEventListener('click',()=>startDocument(id,'invoice','actual'));panel.querySelector('[data-new-contract]')?.addEventListener('click',()=>quickContract(id));panel.querySelector('[data-new-upd]')?.addEventListener('click',()=>openDealUpd(id));panel.querySelector('[data-new-bundle]')?.addEventListener('click',()=>startBundle(id));panel.querySelectorAll('[data-client-doc]').forEach(b=>b.addEventListener('click',()=>clientDocument(id,b.dataset.clientDoc,extra.deals||[])))
+ try{const d=await api('/api/documents/summary?kind='+encodeURIComponent(kind)+'&id='+encodeURIComponent(id)),panel=document.createElement('section');panel.className='ws-panel documents-panel';panel.innerHTML=`<div class="chat-heading"><h3>Документы</h3><span class="badge">${d.count} всего</span></div><div class="doc-metrics"><div><span>Договоры</span><b>${d.contracts}</b></div><div><span>Счета</span><b>${d.invoices}</b></div><div><span>Не оплачено</span><b>${money(d.unpaid)}</b></div>${kind==='orders'?`<div><span>Поступило по сделке</span><b>${money(d.paid||0)}</b></div>`:''}</div>${kind==='orders'?`<div class="actions"><button class="btn btn-dark btn-sm" data-new-invoice>Счёт на оплату</button><button class="btn btn-primary btn-sm" data-new-contract-invoice>Договор-счёт</button><button class="btn btn-primary btn-sm" data-new-contract>Сформировать договор · 1 клик</button>${can('accounting','edit')&&typeof openDealUpd==='function'?'<button class="btn btn-light btn-sm" data-new-upd>УПД по сделке</button>':''}</div>`:kind==='clients'&&can('documents','own')?`<div class="actions"><button class="btn btn-dark btn-sm" data-client-doc="invoice">Счёт на оплату</button><button class="btn btn-primary btn-sm" data-client-doc="contract_invoice">Договор-счёт</button><button class="btn btn-primary btn-sm" data-client-doc="contract">Сформировать договор</button></div>`:''}<div class="doc-recent">${kind==='orders'&&d.receipts?.length?`<div class="doc-receipts"><b>Поступления по сделке</b>${d.receipts.map(x=>`<div class="small" style="padding:5px 0">✓ ${esc(x.date)} · <b>${money(x.amount)}</b> · ${esc(x.source==='tochka'?'Точка / банк':x.source==='bank'?'Выписка':'Внесено вручную')}${x.documentId?' · по счёту':''}</div>`).join('')}</div>`:''}${d.recent.map(x=>`<a href="/api/documents/${encodeURIComponent(x.id)}/file" download><span><b>${esc(x.number)}</b><small>${esc(docTypeLabel(x.type))} · ${esc(x.date)}</small></span><strong>${['invoice','contract_invoice'].includes(x.type)?money(x.totalGross):docStatusLabel(x.status)}</strong></a>`).join('')||'<p class="muted">Документов пока нет</p>'}</div>`;p.querySelector('.ws-board').append(panel);panel.querySelector('[data-new-invoice]')?.addEventListener('click',()=>startDocument(id,'invoice'));panel.querySelector('[data-new-contract-invoice]')?.addEventListener('click',()=>startDocument(id,'contract_invoice'));panel.querySelector('[data-new-actual]')?.addEventListener('click',()=>startDocument(id,'invoice','actual'));panel.querySelector('[data-new-contract]')?.addEventListener('click',()=>quickContract(id));panel.querySelector('[data-new-upd]')?.addEventListener('click',()=>openDealUpd(id));panel.querySelector('[data-new-bundle]')?.addEventListener('click',()=>startBundle(id));panel.querySelectorAll('[data-client-doc]').forEach(b=>b.addEventListener('click',()=>clientDocument(id,b.dataset.clientDoc,extra.deals||[])))
  }catch(e){console.warn('Documents panel:',e.message)}
 }

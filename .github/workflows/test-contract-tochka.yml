@@ -37,5 +37,7 @@ jobs:
         run: node tests/tochka-test.js
       - name: Contract document QA
         run: node tests/contract-document-quality-test.js
+      - name: Contract from company without a deal
+        run: node tests/company-contract-test.js
       - name: One-click contract with filled appendices
         run: node tests/contract-oneclick-test.js
