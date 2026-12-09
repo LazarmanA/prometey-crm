@@ -112,7 +112,7 @@ async function quickContract(orderId){
    toast('Для готового договора заполните: '+prelim.contractMissing.join('; '),true);
    return startDocument(orderId,'contract','plan');
   }
-  const input={type:'contract',orderId,legalEntityId:entity.id,templateId:templates.find(t=>t.isDefault)?.id||'',facsimile:true,source:'plan',vatRate:Number(entity.vatRate??22),vatIncluded:true};
+  const input={type:'contract',orderId,legalEntityId:entity.id,templateId:'' /* one-click always uses checked built-in template; legacy custom templates may be incomplete */,facsimile:true,source:'plan',vatRate:Number(entity.vatRate??22),vatIncluded:true};
   const doc=await api('/api/documents/issue',{method:'POST',body:JSON.stringify(input)});
   if(!doc.file)throw new Error(doc.fileError||'Договор не сформирован');
   downloadDocument(doc.id);
